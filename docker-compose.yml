@@ -1,0 +1,13 @@
+services:
+  morning-pings:
+    build: .
+    container_name: morning-pings
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - ./data:/data
+      - claude-config:/home/node/.claude
+
+volumes:
+  claude-config:

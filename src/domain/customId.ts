@@ -1,0 +1,57 @@
+import type { ButtonAction, ButtonTrack, DecodedCustomId, SelectTrack } from './types.js';
+
+const PREFIX = 'v1';
+const BUTTON_ACTIONS: readonly ButtonAction[] = ['done', 'defer', 'skip'];
+const BUTTON_TRACKS: readonly ButtonTrack[] = ['todo', 'tech', 'comic'];
+const SELECT_TRACKS: readonly SelectTrack[] = ['todo'];
+
+// Discord customId is capped at 100 chars; v1:done:comic:<32 hex> is 42 chars, well under.
+const BARE_NOTION_ID = /^[0-9a-f]{32}$/;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Strips dashes so a Notion page UUID fits compactly into a customId. */
+function stripDashes(notionPageId: string): string {
+  return notionPageId.replace(/-/g, '');
+}
+
+export function encodeButtonId(action: ButtonAction, track: ButtonTrack, notionPageId: string): string {
+  const bare = stripDashes(notionPageId);
+  if (!BARE_NOTION_ID.test(bare)) {
+    throw new Error(`encodeButtonId: not a valid Notion page id: ${notionPageId}`);
+  }
+  return `${PREFIX}:${action}:${track}:${bare}`;
+}
+
+export function encodeSelectId(track: SelectTrack, isoDate: string): string {
+  if (!DATE.test(isoDate)) {
+    throw new Error(`encodeSelectId: expected yyyy-mm-dd, got: ${isoDate}`);
+  }
+  return `${PREFIX}:sel:${track}:${isoDate}`;
+}
+
+/** Never throws — returns null for anything unparseable so callers can reply "this message is stale". */
+export function decodeCustomId(raw: string): DecodedCustomId | null {
+  const parts = raw.split(':');
+  if (parts.length !== 4 || parts[0] !== PREFIX) return null;
+
+  const [, action, track, id] = parts as [string, string, string, string];
+
+  if (action === 'sel') {
+    if (!SELECT_TRACKS.includes(track as SelectTrack) || !DATE.test(id)) return null;
+    return { kind: 'select', track: track as SelectTrack, date: id };
+  }
+
+  if (!BUTTON_ACTIONS.includes(action as ButtonAction)) return null;
+  if (!BUTTON_TRACKS.includes(track as ButtonTrack)) return null;
+  if (!BARE_NOTION_ID.test(id)) return null;
+
+  return { kind: 'button', action: action as ButtonAction, track: track as ButtonTrack, notionPageId: id };
+}
+
+/** Notion accepts page ids with or without dashes; reintroduce them where a canonical UUID is wanted. */
+export function toDashedUuid(bareId: string): string {
+  if (!BARE_NOTION_ID.test(bareId)) {
+    throw new Error(`toDashedUuid: not a bare 32-hex id: ${bareId}`);
+  }
+  return `${bareId.slice(0, 8)}-${bareId.slice(8, 12)}-${bareId.slice(12, 16)}-${bareId.slice(16, 20)}-${bareId.slice(20)}`;
+}

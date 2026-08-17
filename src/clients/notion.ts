@@ -22,6 +22,24 @@ interface NotionQueryResponse {
   next_cursor: string | null;
 }
 
+export interface NotionDataSource {
+  id: string;
+  title: { plain_text: string }[];
+  properties: Record<string, { id: string; type: string; [key: string]: unknown }>;
+}
+
+export interface NotionDatabase {
+  id: string;
+  title: { plain_text: string }[];
+  data_sources: { id: string; name: string }[];
+}
+
+interface NotionSearchResponse {
+  results: ({ object: string; id: string } & Record<string, unknown>)[];
+  has_more: boolean;
+  next_cursor: string | null;
+}
+
 class NotionApiError extends Error {
   constructor(
     message: string,
@@ -118,8 +136,37 @@ export class NotionClient {
     return pages;
   }
 
-  async getDataSource(dataSourceId: string): Promise<unknown> {
+  async getDataSource(dataSourceId: string): Promise<NotionDataSource> {
     return this.#request('GET', `/data_sources/${dataSourceId}`);
+  }
+
+  async updateDataSourceSchema(dataSourceId: string, properties: Record<string, unknown>): Promise<NotionDataSource> {
+    return this.#request('PATCH', `/data_sources/${dataSourceId}`, { properties });
+  }
+
+  async getDatabase(databaseId: string): Promise<NotionDatabase> {
+    return this.#request('GET', `/databases/${databaseId}`);
+  }
+
+  async createDatabase(parentPageId: string, title: string, properties: Record<string, unknown>): Promise<NotionDatabase> {
+    return this.#request('POST', '/databases', {
+      parent: { type: 'page_id', page_id: parentPageId },
+      title: [{ type: 'text', text: { content: title } }],
+      initial_data_source: { properties },
+    });
+  }
+
+  /** Searches everything shared with the integration for a database matching `title` exactly. */
+  async findDatabaseByTitle(title: string): Promise<NotionDatabase | null> {
+    const res = await this.#request<NotionSearchResponse>('POST', '/search', {
+      query: title,
+      filter: { property: 'object', value: 'database' },
+    });
+    const match = res.results.find((r) => {
+      const t = (r as { title?: { plain_text: string }[] }).title;
+      return t?.[0]?.plain_text === title;
+    });
+    return match ? this.getDatabase(match.id) : null;
   }
 
   async getPage(pageId: string): Promise<NotionPage> {

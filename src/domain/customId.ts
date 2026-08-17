@@ -9,8 +9,8 @@ const SELECT_TRACKS: readonly SelectTrack[] = ['todo'];
 const BARE_NOTION_ID = /^[0-9a-f]{32}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-/** Strips dashes so a Notion page UUID fits compactly into a customId. */
-function stripDashes(notionPageId: string): string {
+/** Strips dashes so a Notion page UUID fits compactly into a customId or select option value. */
+export function stripDashes(notionPageId: string): string {
   return notionPageId.replace(/-/g, '');
 }
 

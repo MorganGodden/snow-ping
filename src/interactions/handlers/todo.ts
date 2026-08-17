@@ -1,15 +1,76 @@
-import type { StringSelectMenuInteraction } from 'discord.js';
+import { ComponentType, type StringSelectMenuComponent, type StringSelectMenuInteraction } from 'discord.js';
+import { EmbedBuilder, buildStringSelect } from '../../clients/discord.js';
+import { NotionClient } from '../../clients/notion.js';
+import { encodeSelectId, toDashedUuid } from '../../domain/customId.js';
 import type { DecodedSelectId } from '../../domain/types.js';
 import type { Env } from '../../config.js';
 import type { Logger } from '../../logger.js';
+import { dateProp, statusProp } from '../../lib/notionProps.js';
+import { todayLondon } from '../../lib/time.js';
 
 export interface HandlerContext {
   config: Env;
   logger: Logger;
 }
 
-/** Phase 1 fills this in: write Status=Done + CompletedAt for each selected Notion page, edit the message. */
+/** §10: writes Status=Done + CompletedAt for each selected task, strikes through its line, and rebuilds the select menu with the remaining tasks. */
 export async function handleTodoSelect(interaction: StringSelectMenuInteraction, decoded: DecodedSelectId, ctx: HandlerContext): Promise<void> {
-  ctx.logger.warn('todo select handler not yet implemented (Phase 1)', { date: decoded.date, values: interaction.values });
-  await interaction.followUp({ content: 'Marking tasks done isn\'t wired up yet — coming in Phase 1.', ephemeral: true });
+  const notion = new NotionClient({ token: ctx.config.NOTION_TOKEN, version: ctx.config.NOTION_VERSION, logger: ctx.logger });
+  const today = todayLondon();
+
+  const selectComponent = interaction.message.components
+    .filter((row): row is Extract<typeof row, { type: ComponentType.ActionRow }> => row.type === ComponentType.ActionRow)
+    .flatMap((row) => row.components)
+    .find((c): c is StringSelectMenuComponent => c.type === ComponentType.StringSelect && c.customId === interaction.customId);
+
+  if (!selectComponent) {
+    ctx.logger.error('todo select: could not find matching select component on message', { customId: interaction.customId });
+    await interaction.followUp({ content: 'Something went wrong reading the message state — try again.', ephemeral: true });
+    return;
+  }
+
+  const selectedValues = new Set(interaction.values);
+
+  try {
+    for (const value of interaction.values) {
+      await notion.updatePageProperties(toDashedUuid(value), {
+        Status: statusProp('Done'),
+        CompletedAt: dateProp(today),
+      });
+    }
+  } catch (err) {
+    // Leave the message untouched (never called editReply yet) so the select menu remains usable for a retry.
+    ctx.logger.error('todo select: notion write failed, leaving message untouched for retry', { err });
+    await interaction.followUp({ content: `Failed to mark task(s) done: ${String(err)}. Try again.`, ephemeral: true });
+    return;
+  }
+
+  const originalEmbed = interaction.message.embeds[0];
+  const descriptionLines = (originalEmbed?.description ?? '').split('\n');
+  // Select options were built from the same, same-order slice of tasks as the first N description
+  // lines (see jobs/todo.ts), so pairing by index is exact — no ambiguity from similar task names.
+  const newDescription = descriptionLines
+    .map((line, i) => {
+      const option = selectComponent.options[i];
+      const isDone = option !== undefined && selectedValues.has(option.value);
+      return isDone ? `~~${line}~~` : line;
+    })
+    .join('\n');
+
+  const embed = EmbedBuilder.from(originalEmbed ?? new EmbedBuilder()).setDescription(newDescription);
+
+  const remaining = selectComponent.options.filter((o) => !selectedValues.has(o.value));
+  const components =
+    remaining.length > 0
+      ? [
+          buildStringSelect(
+            encodeSelectId('todo', decoded.date),
+            'Mark done…',
+            remaining.map((o) => (o.description ? { label: o.label, value: o.value, description: o.description } : { label: o.label, value: o.value })),
+          ),
+        ]
+      : [];
+
+  await interaction.editReply({ embeds: [embed], components });
+  ctx.logger.info('todo select: marked done', { count: interaction.values.length });
 }

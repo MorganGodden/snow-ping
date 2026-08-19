@@ -5,3 +5,6 @@ data/*.json
 !data/.gitkeep
 *.log
 .DS_Store
+komga/config/
+comics/*
+!comics/.gitkeep

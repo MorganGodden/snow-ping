@@ -23,6 +23,7 @@ export interface KomgaBook {
   name: string;
   metadata: KomgaBookMetadata;
   media: { pagesCount: number };
+  readProgress: KomgaReadProgress | null;
 }
 
 export interface KomgaPage<T> {
@@ -47,13 +48,11 @@ export interface KomgaReadProgress {
 }
 
 /**
- * Endpoint paths below (/api/v1/...) follow Komga's published, versioned REST API
- * and are believed stable, but per the brief they are UNVERIFIED against a live
- * instance — this NUC has no Komga deployment yet. Re-run scripts/preflight.ts
- * against the real KOMGA_INTERNAL_URL before trusting this client, in particular:
- *   - the exact reader deep-link path (bookDeepLink below is a best guess)
- *   - the read-progress request/response shape
- *   - whether pagination params are `page`/`size` (Spring default) as assumed
+ * Endpoint paths below (/api/v1/...) follow Komga's published, versioned REST API.
+ * Verified 2026-08-19 against a live Komga instance (see scripts/preflight.ts):
+ *   - /book/{id} is the real frontend deep-link route (confirmed via the app's JS router)
+ *   - read progress has no GET endpoint — it comes back embedded on the book (see getReadProgress)
+ *   - pagination params are `page`/`size` (Spring default), as assumed
  */
 export class KomgaClient {
   #internalUrl: string;
@@ -115,14 +114,13 @@ export class KomgaClient {
     return this.#request(`/api/v1/books/${bookId}`);
   }
 
+  /**
+   * There is no GET /read-progress endpoint (only PATCH/DELETE) — read progress
+   * comes back embedded on the book itself. Verified against a live instance.
+   */
   async getReadProgress(bookId: string): Promise<KomgaReadProgress | null> {
-    try {
-      return await this.#request(`/api/v1/books/${bookId}/read-progress`);
-    } catch (err) {
-      // No progress recorded yet is a valid state, not an error.
-      if (err instanceof Error && err.message.includes('-> 404')) return null;
-      throw err;
-    }
+    const book = await this.getBook(bookId);
+    return book.readProgress;
   }
 
   async putReadProgress(bookId: string, progress: { page: number; completed: boolean }): Promise<void> {
@@ -136,12 +134,26 @@ export class KomgaClient {
     return this.#request('/api/v1/readlists?page=0&size=100');
   }
 
-  /** Cover thumbnail — safe to embed by URL only when KOMGA_PUBLIC_URL is reachable from Discord's fetcher; otherwise omit and link only. */
+  /**
+   * Verified: the thumbnail endpoint requires the same auth header as everything
+   * else (X-API-Key/Basic only — no query-param auth option in Komga's API), so
+   * this URL can NEVER be embedded directly in a Discord embed — Discord's fetcher
+   * hits it unauthenticated and gets 401. Use getBookThumbnail() to fetch the bytes
+   * and attach them to the message instead; keep this only for building links meant
+   * to be opened in a browser where the user is already logged in.
+   */
   publicThumbnailUrl(bookId: string): string {
     return `${this.#publicUrl}/api/v1/books/${bookId}/thumbnail`;
   }
 
-  /** UNVERIFIED — confirm the real reader route via preflight (§5.5) before shipping. */
+  /** Cover thumbnail bytes, fetched with our own auth — for attaching to Discord messages. */
+  async getBookThumbnail(bookId: string): Promise<Buffer> {
+    const res = await fetch(`${this.#internalUrl}/api/v1/books/${bookId}/thumbnail`, { headers: this.#authHeader });
+    if (!res.ok) throw new Error(`Komga API GET thumbnail -> ${res.status}`);
+    return Buffer.from(await res.arrayBuffer());
+  }
+
+  /** Verified 2026-08-19 against a live instance's frontend router (see file header). */
   publicBookDeepLink(bookId: string): string {
     return `${this.#publicUrl}/book/${bookId}`;
   }

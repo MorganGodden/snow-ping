@@ -1,8 +1,22 @@
 services:
+  komga:
+    image: gotson/komga:latest
+    container_name: komga
+    restart: unless-stopped
+    ports:
+      - "25600:25600"
+    environment:
+      - TZ=Europe/London
+    volumes:
+      - ./komga/config:/config
+      - ./comics:/books
+
   morning-pings:
     build: .
     container_name: morning-pings
     restart: unless-stopped
+    depends_on:
+      - komga
     env_file:
       - .env
     volumes:

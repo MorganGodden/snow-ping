@@ -1,4 +1,4 @@
-import type { ButtonInteraction } from 'discord.js';
+import { MessageFlags, type ButtonInteraction } from 'discord.js';
 import { EmbedBuilder, disabledButtonRow } from '../../clients/discord.js';
 import { NotionClient } from '../../clients/notion.js';
 import { KomgaClient } from '../../clients/komga.js';
@@ -58,6 +58,6 @@ export async function handleComicButton(interaction: ButtonInteraction, decoded:
     ctx.logger.info('comic button: handled', { action: decoded.action, pageId });
   } catch (err) {
     ctx.logger.error('comic button: write failed, leaving message untouched for retry', { err });
-    await interaction.followUp({ content: `Something went wrong: ${String(err)}. Try again.`, ephemeral: true });
+    await interaction.followUp({ content: `Something went wrong: ${String(err)}. Try again.`, flags: MessageFlags.Ephemeral });
   }
 }

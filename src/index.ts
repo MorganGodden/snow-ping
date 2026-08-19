@@ -1,3 +1,4 @@
+import { SlashCommandBuilder } from 'discord.js';
 import { loadConfig } from './config.js';
 import { createRootLogger } from './logger.js';
 import { DiscordBot } from './clients/discord.js';
@@ -9,6 +10,22 @@ import { runTodoJob } from './jobs/todo.js';
 import { runTechJob } from './jobs/tech.js';
 import { runComicsJob } from './jobs/comics.js';
 
+const PING_COMMAND = new SlashCommandBuilder()
+  .setName('ping')
+  .setDescription('Manually trigger a morning-pings job')
+  .addSubcommand((sub) =>
+    sub
+      .setName('run')
+      .setDescription('Run a job right now, sharing the daemon\'s lock with cron')
+      .addStringOption((opt) =>
+        opt
+          .setName('job')
+          .setDescription('Which job to run')
+          .setRequired(true)
+          .addChoices({ name: 'Todo', value: 'todo' }, { name: 'Tech', value: 'tech' }, { name: 'Comics', value: 'comics' }),
+      ),
+  );
+
 async function main(): Promise<void> {
   const config = loadConfig();
   const logger = createRootLogger(config.LOG_LEVEL);
@@ -17,7 +34,8 @@ async function main(): Promise<void> {
   await bot.ready();
   logger.info('discord ready', { user: bot.client.user?.tag });
 
-  bot.onInteraction((interaction) => routeInteraction(interaction, { config, logger }));
+  await bot.client.application?.commands.set([PING_COMMAND], config.DISCORD_GUILD_ID);
+  logger.info('registered /ping slash command', { guildId: config.DISCORD_GUILD_ID });
 
   const state = new StateStore(config.STATE_FILE);
   await state.load();
@@ -31,6 +49,8 @@ async function main(): Promise<void> {
     state,
     logger,
   );
+
+  bot.onInteraction((interaction) => routeInteraction(interaction, { config, logger, scheduler }));
 
   scheduler.registerCron();
   await scheduler.catchUpMissedRuns(isBeforeNoonLondon());

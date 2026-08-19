@@ -38,19 +38,22 @@ export class Scheduler {
     }
   }
 
-  async runJob(name: JobName): Promise<void> {
+  /** Resolves true if the job completed without throwing, false if it failed — never rejects. */
+  async runJob(name: JobName): Promise<boolean> {
     const job = this.#jobs.find((j) => j.name === name);
     if (!job) throw new Error(`unknown job: ${name}`);
 
-    await this.#lock.withLock(async () => {
+    return this.#lock.withLock(async () => {
       const today = todayLondon();
       this.#logger.info('job starting', { job: name, today });
       try {
         await job.run();
         await this.#state.recordRun(name, today);
         this.#logger.info('job finished', { job: name, today });
+        return true;
       } catch (err) {
         this.#logger.error('job failed', { job: name, today, err });
+        return false;
       }
     });
   }

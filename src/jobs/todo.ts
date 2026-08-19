@@ -1,7 +1,15 @@
 import { NotionClient } from '../clients/notion.js';
-import { EmbedBuilder, buildStringSelect, type DiscordBot } from '../clients/discord.js';
-import { encodeSelectId, stripDashes } from '../domain/customId.js';
-import { dateProp, getDate, getNumber, getSelect, getStatus, getTitle, numberProp } from '../lib/notionProps.js';
+import {
+  ButtonStyle,
+  EmbedBuilder,
+  buildButtonRow,
+  buildStringSelect,
+  type ActionRowBuilder,
+  type DiscordBot,
+  type MessageActionRowComponentBuilder,
+} from '../clients/discord.js';
+import { ADD_TASK_BUTTON_ID, encodeSelectId, stripDashes } from '../domain/customId.js';
+import { dateProp, getDate, getNumber, getSelect, getStatus, getTitle, getTitleUrl, numberProp } from '../lib/notionProps.js';
 import { todayLondon } from '../lib/time.js';
 import type { TaskItem } from '../domain/types.js';
 import type { Env } from '../config.js';
@@ -13,12 +21,40 @@ export interface JobContext {
   bot: DiscordBot;
 }
 
-const SELECT_OPTION_CAP = 25;
+export const SELECT_OPTION_CAP = 25;
 
-function taskLine(task: TaskItem): string {
+export function taskLine(task: TaskItem): string {
   const marker = task.carriedCount > 0 ? ` ↻${task.carriedCount}` : '';
   const due = task.due ? ` (due ${task.due})` : '';
-  return `• ${task.name}${due}${marker}`;
+  const name = task.url ? `[${task.name}](${task.url})` : task.name;
+  return `• ${name}${due}${marker}`;
+}
+
+export function buildAddTaskRow(): ActionRowBuilder<MessageActionRowComponentBuilder> {
+  return buildButtonRow([{ customId: ADD_TASK_BUTTON_ID, label: '+ Add a task', style: ButtonStyle.Secondary }]);
+}
+
+/** Shared by the daily post and the add-task modal (which appends one task to today's message). */
+export function buildTodoMessage(tasks: TaskItem[], today: string): { embed: EmbedBuilder; components: ActionRowBuilder<MessageActionRowComponentBuilder>[] } {
+  const truncated = tasks.length > SELECT_OPTION_CAP;
+  const forSelect = truncated ? tasks.slice(0, SELECT_OPTION_CAP) : tasks;
+
+  const embed = new EmbedBuilder()
+    .setTitle("Today's TODOs")
+    .setDescription(tasks.map(taskLine).join('\n'))
+    .setColor(0x5865f2)
+    .setTimestamp(new Date());
+  if (truncated) {
+    embed.setFooter({ text: `Showing ${SELECT_OPTION_CAP} of ${tasks.length} tasks in the select menu — Discord caps select menus at 25 options.` });
+  }
+
+  const selectRow = buildStringSelect(
+    encodeSelectId('todo', today),
+    'Mark done…',
+    forSelect.map((t) => ({ label: t.name.slice(0, 100), value: stripDashes(t.pageId) })),
+  );
+
+  return { embed, components: [selectRow, buildAddTaskRow()] };
 }
 
 /** §11.1: carry-over query, FirstPinged/CarriedCount bookkeeping, embed + select menu post. */
@@ -58,6 +94,7 @@ export async function runTodoJob(ctx: JobContext): Promise<void> {
     tasks.push({
       pageId: page.id,
       name: getTitle(page.properties, 'Name') || '(untitled task)',
+      url: getTitleUrl(page.properties, 'Name'),
       status: (getStatus(page.properties, 'Status') as TaskItem['status'] | null) ?? 'Not started',
       due: getDate(page.properties, 'Due'),
       priority: getSelect(page.properties, 'Priority') as TaskItem['priority'] | null,
@@ -67,29 +104,12 @@ export async function runTodoJob(ctx: JobContext): Promise<void> {
   }
 
   if (tasks.length === 0) {
-    await ctx.bot.sendPlain(ctx.config.CHANNEL_TODO, '✅ Nothing outstanding this morning.');
+    await ctx.bot.sendPlain(ctx.config.CHANNEL_TODO, '✅ Nothing outstanding this morning.', [buildAddTaskRow()]);
     ctx.logger.info('todo job: nothing outstanding');
     return;
   }
 
-  const truncated = tasks.length > SELECT_OPTION_CAP;
-  const forSelect = truncated ? tasks.slice(0, SELECT_OPTION_CAP) : tasks;
-
-  const embed = new EmbedBuilder()
-    .setTitle("Today's TODOs")
-    .setDescription(tasks.map(taskLine).join('\n'))
-    .setColor(0x5865f2)
-    .setTimestamp(new Date());
-  if (truncated) {
-    embed.setFooter({ text: `Showing ${SELECT_OPTION_CAP} of ${tasks.length} tasks in the select menu — Discord caps select menus at 25 options.` });
-  }
-
-  const selectRow = buildStringSelect(
-    encodeSelectId('todo', today),
-    'Mark done…',
-    forSelect.map((t) => ({ label: t.name.slice(0, 100), value: stripDashes(t.pageId) })),
-  );
-
-  await ctx.bot.sendEmbed(ctx.config.CHANNEL_TODO, embed, [selectRow]);
-  ctx.logger.info('todo job: posted', { count: tasks.length, truncated });
+  const { embed, components } = buildTodoMessage(tasks, today);
+  await ctx.bot.sendEmbed(ctx.config.CHANNEL_TODO, embed, components);
+  ctx.logger.info('todo job: posted', { count: tasks.length, truncated: tasks.length > SELECT_OPTION_CAP });
 }

@@ -17,6 +17,12 @@ export function getTitle(properties: PropertyBag, name: string): string {
   return items?.map((i) => i.plain_text).join('') ?? '';
 }
 
+/** The link on a title's first rich-text run, if any (see titleProp's optional `url` param). */
+export function getTitleUrl(properties: PropertyBag, name: string): string | null {
+  const items = prop(properties, name)?.title as { href: string | null }[] | undefined;
+  return items?.[0]?.href ?? null;
+}
+
 export function getRichText(properties: PropertyBag, name: string): string {
   const items = prop(properties, name)?.rich_text as { plain_text: string }[] | undefined;
   return items?.map((i) => i.plain_text).join('') ?? '';
@@ -57,7 +63,9 @@ export function getRelationIds(properties: PropertyBag, name: string): string[] 
   return items?.map((i) => i.id) ?? [];
 }
 
-export const titleProp = (content: string) => ({ title: [{ type: 'text' as const, text: { content } }] });
+export const titleProp = (content: string, url?: string) => ({
+  title: [{ type: 'text' as const, text: { content, ...(url ? { link: { url } } : {}) } }],
+});
 export const richTextProp = (content: string) => ({ rich_text: [{ type: 'text' as const, text: { content } }] });
 export const statusProp = (name: string) => ({ status: { name } });
 export const selectProp = (name: string) => ({ select: { name } });

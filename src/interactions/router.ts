@@ -1,7 +1,7 @@
 import { MessageFlags, type Interaction } from 'discord.js';
-import { decodeCustomId } from '../domain/customId.js';
+import { ADD_TASK_BUTTON_ID, ADD_TASK_MODAL_ID, decodeCustomId } from '../domain/customId.js';
 import { isButtonInteraction, isSelectInteraction } from '../clients/discord.js';
-import { handleTodoSelect } from './handlers/todo.js';
+import { handleAddTaskButton, handleAddTaskModalSubmit, handleTodoSelect } from './handlers/todo.js';
 import { handleTechButton } from './handlers/tech.js';
 import { handleComicButton } from './handlers/comics.js';
 import { handlePingCommand } from './handlers/ping.js';
@@ -16,6 +16,18 @@ export async function routeInteraction(interaction: Interaction, ctx: HandlerCon
   // deferReply() not deferUpdate() — so this is a fully separate path from components below.
   if (interaction.isChatInputCommand()) {
     await handlePingCommand(interaction, ctx);
+    return;
+  }
+
+  // The add-task button/modal don't target an existing Notion page (there isn't one yet), so
+  // they're matched by fixed customId before decodeCustomId's v1 scheme even sees them.
+  // showModal() must be interaction.isButton()'s first response — no deferUpdate() first.
+  if (isButtonInteraction(interaction) && interaction.customId === ADD_TASK_BUTTON_ID) {
+    await handleAddTaskButton(interaction);
+    return;
+  }
+  if (interaction.isModalSubmit() && interaction.customId === ADD_TASK_MODAL_ID) {
+    await handleAddTaskModalSubmit(interaction, ctx);
     return;
   }
 

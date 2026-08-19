@@ -7,7 +7,10 @@ import {
   ComponentType,
   EmbedBuilder,
   GatewayIntentBits,
+  ModalBuilder,
   StringSelectMenuBuilder,
+  TextInputBuilder,
+  TextInputStyle,
   type ButtonComponent,
   type ButtonInteraction,
   type Interaction,
@@ -33,6 +36,14 @@ export interface SelectOptionSpec {
   label: string;
   value: string;
   description?: string;
+}
+
+export interface ModalFieldSpec {
+  customId: string;
+  label: string;
+  style: TextInputStyle;
+  required?: boolean;
+  maxLength?: number;
 }
 
 /**
@@ -77,12 +88,16 @@ export class DiscordBot {
     return channel.send({ embeds: [embed], components, files });
   }
 
-  async sendPlain(channelId: string, content: string): Promise<Message> {
+  async sendPlain(
+    channelId: string,
+    content: string,
+    components: ActionRowBuilder<MessageActionRowComponentBuilder>[] = [],
+  ): Promise<Message> {
     const channel = await this.client.channels.fetch(channelId);
     if (!channel?.isTextBased() || !('send' in channel)) {
       throw new Error(`channel ${channelId} is not a sendable text channel`);
     }
-    return channel.send({ content });
+    return channel.send({ content, components });
   }
 
   async editMessage(
@@ -112,6 +127,18 @@ export function buildButtonRow(buttons: ButtonSpec[]): ActionRowBuilder<MessageA
   }
   return row;
 }
+
+/** Each field becomes its own row — Discord only allows one text input per action row in a modal. */
+export function buildModal(customId: string, title: string, fields: ModalFieldSpec[]): ModalBuilder {
+  const modal = new ModalBuilder().setCustomId(customId).setTitle(title);
+  for (const field of fields) {
+    const input = new TextInputBuilder().setCustomId(field.customId).setLabel(field.label).setStyle(field.style).setRequired(field.required ?? false);
+    if (field.maxLength) input.setMaxLength(field.maxLength);
+    modal.addComponents(new ActionRowBuilder<TextInputBuilder>().addComponents(input));
+  }
+  return modal;
+}
+
 
 /** Rebuilds a message's existing button row with every button disabled — for after an action is taken. */
 export function disabledButtonRow(interaction: ButtonInteraction): ActionRowBuilder<MessageActionRowComponentBuilder> {
@@ -150,4 +177,5 @@ export function isSelectInteraction(interaction: Interaction): interaction is St
   return interaction.isStringSelectMenu();
 }
 
-export { AttachmentBuilder, ButtonStyle, EmbedBuilder };
+export { AttachmentBuilder, ButtonStyle, EmbedBuilder, TextInputStyle };
+export type { ActionRowBuilder, MessageActionRowComponentBuilder };

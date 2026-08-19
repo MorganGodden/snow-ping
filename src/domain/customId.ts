@@ -9,6 +9,11 @@ const SELECT_TRACKS: readonly SelectTrack[] = ['todo'];
 const BARE_NOTION_ID = /^[0-9a-f]{32}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+// Fixed ids outside the v1 action/track/id scheme above: these don't target an existing Notion
+// page (there isn't one yet), so router.ts matches them by exact string before decodeCustomId.
+export const ADD_TASK_BUTTON_ID = 'todo:add-task';
+export const ADD_TASK_MODAL_ID = 'todo:add-task-modal';
+
 /** Strips dashes so a Notion page UUID fits compactly into a customId or select option value. */
 export function stripDashes(notionPageId: string): string {
   return notionPageId.replace(/-/g, '');

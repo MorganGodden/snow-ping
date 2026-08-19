@@ -22,6 +22,7 @@ export type DecodedCustomId = DecodedButtonId | DecodedSelectId;
 export interface TaskItem {
   pageId: string;
   name: string;
+  url: string | null;
   status: 'Not started' | 'In progress' | 'Done';
   due: string | null;
   priority: 'Low' | 'Medium' | 'High' | null;

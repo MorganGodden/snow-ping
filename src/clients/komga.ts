@@ -94,6 +94,10 @@ export class KomgaClient {
     return { status: res.status, body: await res.text() };
   }
 
+  async getSeries(seriesId: string): Promise<KomgaSeries> {
+    return this.#request(`/api/v1/series/${seriesId}`);
+  }
+
   async listSeries(params: { search?: string; page?: number; size?: number } = {}): Promise<KomgaPage<KomgaSeries>> {
     const qs = new URLSearchParams();
     if (params.search) qs.set('search', params.search);

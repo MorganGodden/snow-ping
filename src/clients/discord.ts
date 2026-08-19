@@ -1,11 +1,14 @@
 import {
   ActionRowBuilder,
+  AttachmentBuilder,
   ButtonBuilder,
   ButtonStyle,
   Client,
+  ComponentType,
   EmbedBuilder,
   GatewayIntentBits,
   StringSelectMenuBuilder,
+  type ButtonComponent,
   type ButtonInteraction,
   type Interaction,
   type Message,
@@ -65,12 +68,13 @@ export class DiscordBot {
     channelId: string,
     embed: EmbedBuilder,
     components: ActionRowBuilder<MessageActionRowComponentBuilder>[] = [],
+    files: AttachmentBuilder[] = [],
   ): Promise<Message> {
     const channel = await this.client.channels.fetch(channelId);
     if (!channel?.isTextBased() || !('send' in channel)) {
       throw new Error(`channel ${channelId} is not a sendable text channel`);
     }
-    return channel.send({ embeds: [embed], components });
+    return channel.send({ embeds: [embed], components, files });
   }
 
   async sendPlain(channelId: string, content: string): Promise<Message> {
@@ -109,6 +113,16 @@ export function buildButtonRow(buttons: ButtonSpec[]): ActionRowBuilder<MessageA
   return row;
 }
 
+/** Rebuilds a message's existing button row with every button disabled — for after an action is taken. */
+export function disabledButtonRow(interaction: ButtonInteraction): ActionRowBuilder<MessageActionRowComponentBuilder> {
+  const buttons = interaction.message.components
+    .filter((row): row is Extract<typeof row, { type: ComponentType.ActionRow }> => row.type === ComponentType.ActionRow)
+    .flatMap((row) => row.components)
+    .filter((c): c is ButtonComponent => c.type === ComponentType.Button);
+
+  return buildButtonRow(buttons.map((b) => ({ customId: b.customId ?? '', label: b.label ?? '', style: b.style, disabled: true })));
+}
+
 export function buildStringSelect(
   customId: string,
   placeholder: string,
@@ -136,4 +150,4 @@ export function isSelectInteraction(interaction: Interaction): interaction is St
   return interaction.isStringSelectMenu();
 }
 
-export { ButtonStyle, EmbedBuilder };
+export { AttachmentBuilder, ButtonStyle, EmbedBuilder };

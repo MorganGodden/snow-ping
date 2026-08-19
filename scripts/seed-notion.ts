@@ -4,10 +4,7 @@
  * data_source_id for .env. Deliberately does not go through src/config.ts's
  * strict parse (that requires the data source ids this script produces).
  *
- * Phase 1 scope: only "Tasks" is defined below. Reading Backlog / Comics
- * Queue / Comics Series are added to DATABASE_SPECS in Phase 2/3 — the
- * create/validate/patch machinery below is already generic enough to take
- * them without changes.
+ * All four databases (Tasks, Reading Backlog, Comics Series, Comics Queue) are defined below.
  *
  * Requires NOTION_TOKEN and NOTION_PARENT_PAGE_ID (a page shared with the
  * integration) in the environment. NOTION_PARENT_PAGE_ID is seed-only —
@@ -120,6 +117,68 @@ const DATABASE_SPECS: DatabaseSpec[] = [
       CarriedCount: { number: { format: 'number' } },
     },
   },
+  // Comics Series before Comics Queue: Queue's "Series" relation needs Series' resolved data source id.
+  {
+    envVar: 'NOTION_DS_COMICS_SERIES',
+    title: 'Comics Series',
+    properties: {
+      Name: { title: {} },
+      KomgaSeriesId: { rich_text: {} },
+      Status: {
+        select: {
+          options: [
+            { name: 'Unread', color: 'gray' },
+            { name: 'Reading', color: 'blue' },
+            { name: 'Finished', color: 'green' },
+            { name: 'Abandoned', color: 'red' },
+          ],
+        },
+      },
+      IssueCount: { number: { format: 'number' } },
+      // Freeform, comma-joined — same reasoning as Reading Backlog's ExtraResources: avoids
+      // pre-declaring a fixed option list for open-ended personal tags.
+      Tags: { rich_text: {} },
+      Rating: {
+        select: {
+          options: [
+            { name: 'Loved', color: 'pink' },
+            { name: 'Liked', color: 'green' },
+            { name: 'Meh', color: 'gray' },
+          ],
+        },
+      },
+      StartedAt: { date: {} },
+      FinishedAt: { date: {} },
+      Notes: { rich_text: {} },
+    },
+  },
+  {
+    envVar: 'NOTION_DS_COMICS_QUEUE',
+    title: 'Comics Queue',
+    properties: {
+      Name: { title: {} },
+      SeriesName: { rich_text: {} },
+      KomgaBookId: { rich_text: {} },
+      KomgaSeriesId: { rich_text: {} },
+      IssueNumber: { number: { format: 'number' } },
+      // Single counter across the whole queue, not per-series — the point is a cross-series
+      // personal reading order, not per-series issue order (Komga already tracks that).
+      QueuePosition: { number: { format: 'number' } },
+      Status: {
+        select: {
+          options: [
+            { name: 'Backlog', color: 'gray' },
+            { name: 'Active', color: 'blue' },
+            { name: 'Done', color: 'green' },
+            { name: 'Skipped', color: 'red' },
+          ],
+        },
+      },
+      SourceLink: { url: {} },
+      DateCompleted: { date: {} },
+      CarriedCount: { number: { format: 'number' } },
+    },
+  },
 ];
 
 async function seedOne(client: NotionClient, spec: DatabaseSpec): Promise<string> {
@@ -176,17 +235,17 @@ async function seedOne(client: NotionClient, spec: DatabaseSpec): Promise<string
 }
 
 /**
- * Prerequisites is a self-relation (ReadingItem -> ReadingItem) and can't be part of the
- * static DATABASE_SPECS properties — Notion needs the data source's own id to build a
- * relation pointing at it, which doesn't exist until after creation. Idempotent: safe to
- * run on every seed pass.
+ * Relation properties (Reading Backlog's self-referencing Prerequisites, Comics Queue's
+ * cross-referencing Series) can't be part of the static DATABASE_SPECS properties — Notion
+ * needs the target data source's id to build a relation pointing at it, which doesn't exist
+ * until after that data source is created. Idempotent: safe to run on every seed pass.
  */
-async function ensureSelfRelation(client: NotionClient, dataSourceId: string, propertyName: string): Promise<void> {
-  const ds = await client.getDataSource(dataSourceId);
+async function ensureRelation(client: NotionClient, ownerDataSourceId: string, targetDataSourceId: string, propertyName: string): Promise<void> {
+  const ds = await client.getDataSource(ownerDataSourceId);
   if (ds.properties[propertyName]?.type === 'relation') return;
-  logger.info(`adding self-relation property "${propertyName}"`, { dataSourceId });
-  await client.updateDataSourceSchema(dataSourceId, {
-    [propertyName]: { relation: { data_source_id: dataSourceId, type: 'single_property', single_property: {} } },
+  logger.info(`adding relation property "${propertyName}"`, { ownerDataSourceId, targetDataSourceId });
+  await client.updateDataSourceSchema(ownerDataSourceId, {
+    [propertyName]: { relation: { data_source_id: targetDataSourceId, type: 'single_property', single_property: {} } },
   });
 }
 
@@ -199,11 +258,20 @@ async function main(): Promise<void> {
   const client = new NotionClient({ token, version: process.env.NOTION_VERSION ?? '2025-09-03', logger });
 
   console.log('Seeding/validating Notion databases...\n');
+  const resolvedIds: Record<string, string> = {};
   for (const spec of DATABASE_SPECS) {
     const id = await seedOne(client, spec);
+    resolvedIds[spec.envVar] = id;
+
     if (spec.envVar === 'NOTION_DS_READING_BACKLOG') {
-      await ensureSelfRelation(client, id, 'Prerequisites');
+      await ensureRelation(client, id, id, 'Prerequisites');
     }
+    if (spec.envVar === 'NOTION_DS_COMICS_QUEUE') {
+      const seriesId = resolvedIds.NOTION_DS_COMICS_SERIES;
+      if (!seriesId) throw new Error('Comics Series must be seeded before Comics Queue');
+      await ensureRelation(client, id, seriesId, 'Series');
+    }
+
     console.log(`  ${spec.envVar}=${id}`);
   }
   console.log('\nCopy the lines above into .env.');

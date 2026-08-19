@@ -1,22 +1,11 @@
-import { ComponentType, type ButtonComponent, type ButtonInteraction } from 'discord.js';
-import { EmbedBuilder, buildButtonRow } from '../../clients/discord.js';
+import type { ButtonInteraction } from 'discord.js';
+import { EmbedBuilder, disabledButtonRow } from '../../clients/discord.js';
 import { NotionClient } from '../../clients/notion.js';
 import { toDashedUuid } from '../../domain/customId.js';
 import type { DecodedButtonId } from '../../domain/types.js';
 import type { HandlerContext } from './todo.js';
 import { dateProp, getNumber, numberProp, selectProp } from '../../lib/notionProps.js';
 import { todayLondon } from '../../lib/time.js';
-
-function disabledButtonRow(interaction: ButtonInteraction) {
-  const buttons = interaction.message.components
-    .filter((row): row is Extract<typeof row, { type: ComponentType.ActionRow }> => row.type === ComponentType.ActionRow)
-    .flatMap((row) => row.components)
-    .filter((c): c is ButtonComponent => c.type === ComponentType.Button);
-
-  return buildButtonRow(
-    buttons.map((b) => ({ customId: b.customId ?? '', label: b.label ?? '', style: b.style, disabled: true })),
-  );
-}
 
 /** §Phase 2: Done sets Status=Done/DateCompleted; Defer increments CarriedCount, stays Active. */
 export async function handleTechButton(interaction: ButtonInteraction, decoded: DecodedButtonId, ctx: HandlerContext): Promise<void> {

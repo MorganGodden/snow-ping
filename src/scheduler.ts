@@ -58,13 +58,13 @@ export class Scheduler {
     });
   }
 
-  /** §15: on boot, run any job that hasn't run yet today, but only before noon London. */
-  async catchUpMissedRuns(isBeforeNoonLondon: boolean): Promise<void> {
+  /** §15: on boot, run any job that hasn't run yet today, but only within today's catch-up window. */
+  async catchUpMissedRuns(withinCatchUpWindow: boolean): Promise<void> {
     const today = todayLondon();
     for (const job of this.#jobs) {
       if (this.#state.hasRunToday(job.name, today)) continue;
-      if (!isBeforeNoonLondon) {
-        this.#logger.warn('skipping missed job — past noon London', { job: job.name, today });
+      if (!withinCatchUpWindow) {
+        this.#logger.warn('skipping missed job — past today\'s catch-up window', { job: job.name, today });
         continue;
       }
       this.#logger.info('running missed job late', { job: job.name, today });

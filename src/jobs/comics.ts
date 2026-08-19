@@ -84,11 +84,45 @@ async function recommendFromUnreadSeries(notion: NotionClient, ctx: JobContext):
   ctx.logger.info('comics job: posted recommendation', { unreadCount: unread.length, usedClaude: result.ok });
 }
 
+/**
+ * Komga is the source of truth for "is this actually read" — if the most-recently-Done queue
+ * item has since been marked unread in Komga (undone by hand in the app), revert it to Active in
+ * Notion so it re-enters the queue, and un-finish its series if that completion had just
+ * triggered finishSeriesIfComplete. Only the single most recent item, not the whole history —
+ * cheap, and covers the realistic case of undoing a recent misclick.
+ */
+async function reconcileMostRecentlyDone(notion: NotionClient, komga: KomgaClient, ctx: JobContext, today: string): Promise<void> {
+  const done = await notion.queryDataSourceAll(ctx.config.NOTION_DS_COMICS_QUEUE, {
+    filter: { property: 'Status', select: { equals: 'Done' } },
+    sorts: [{ property: 'DateCompleted', direction: 'descending' }],
+  });
+  const mostRecent = done[0];
+  if (!mostRecent) return;
+
+  const komgaBookId = getRichText(mostRecent.properties, 'KomgaBookId');
+  const book = await komga.getBook(komgaBookId);
+  if (book.readProgress?.completed) return;
+
+  ctx.logger.info('comics job: most-recently-done item is unread in Komga again, reverting to Active', { pageId: mostRecent.id });
+  await notion.updatePageProperties(mostRecent.id, { Status: selectProp('Active'), DateCompleted: dateProp(null) });
+
+  const seriesIds = getRelationIds(mostRecent.properties, 'Series');
+  if (seriesIds[0]) {
+    const seriesPage = await notion.getPage(seriesIds[0]);
+    if (getSelect(seriesPage.properties, 'Status') === 'Finished') {
+      await notion.updatePageProperties(seriesIds[0], { Status: selectProp('Reading'), FinishedAt: dateProp(null) });
+      ctx.logger.info('comics job: series un-finished after unread revert', { seriesPageId: seriesIds[0] });
+    }
+  }
+}
+
 /** Phase 3: Komga reconciliation, queue advance, recommendation on empty queue. */
 export async function runComicsJob(ctx: JobContext): Promise<void> {
   const notion = new NotionClient({ token: ctx.config.NOTION_TOKEN, version: ctx.config.NOTION_VERSION, logger: ctx.logger });
   const komga = buildKomgaClient(ctx);
   const today = todayLondon();
+
+  await reconcileMostRecentlyDone(notion, komga, ctx, today);
 
   const pages = await notion.queryDataSourceAll(ctx.config.NOTION_DS_COMICS_QUEUE);
   const candidates = pages

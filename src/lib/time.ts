@@ -6,9 +6,14 @@ export function todayLondon(now: Date = new Date()): string {
     .format(now);
 }
 
-export function isBeforeNoonLondon(now: Date = new Date()): boolean {
+/**
+ * Catch-up window: jobs are spread across the day (comics 08:00, tech 12:00, todo 17:45 London),
+ * so a single "before noon" cutoff no longer covers the last job's slot. 20:00 gives a same-day
+ * restart a couple of hours of grace after todo's 17:45 without catching up into the evening.
+ */
+export function isBeforeCatchUpCutoffLondon(now: Date = new Date()): boolean {
   const hour = new Intl.DateTimeFormat('en-GB', { timeZone: LONDON, hour: 'numeric', hourCycle: 'h23' }).format(now);
-  return Number(hour) < 12;
+  return Number(hour) < 20;
 }
 
 export function sleep(ms: number): Promise<void> {

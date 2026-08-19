@@ -4,7 +4,7 @@ import { createRootLogger } from './logger.js';
 import { DiscordBot } from './clients/discord.js';
 import { StateStore } from './lib/state.js';
 import { Scheduler } from './scheduler.js';
-import { isBeforeNoonLondon } from './lib/time.js';
+import { isBeforeCatchUpCutoffLondon } from './lib/time.js';
 import { routeInteraction } from './interactions/router.js';
 import { runTodoJob } from './jobs/todo.js';
 import { runTechJob } from './jobs/tech.js';
@@ -42,9 +42,9 @@ async function main(): Promise<void> {
 
   const scheduler = new Scheduler(
     [
-      { name: 'todo', cronExpr: '30 7 * * 1-5', run: () => runTodoJob({ config, logger, bot }) },
-      { name: 'tech', cronExpr: '35 7 * * 1-5', run: () => runTechJob({ config, logger, bot }) },
-      { name: 'comics', cronExpr: '40 7 * * 1-5', run: () => runComicsJob({ config, logger, bot }) },
+      { name: 'comics', cronExpr: '0 8 * * 1-5', run: () => runComicsJob({ config, logger, bot }) },
+      { name: 'tech', cronExpr: '0 12 * * 1-5', run: () => runTechJob({ config, logger, bot }) },
+      { name: 'todo', cronExpr: '45 17 * * 1-5', run: () => runTodoJob({ config, logger, bot }) },
     ],
     state,
     logger,
@@ -53,7 +53,7 @@ async function main(): Promise<void> {
   bot.onInteraction((interaction) => routeInteraction(interaction, { config, logger, scheduler }));
 
   scheduler.registerCron();
-  await scheduler.catchUpMissedRuns(isBeforeNoonLondon());
+  await scheduler.catchUpMissedRuns(isBeforeCatchUpCutoffLondon());
 
   logger.info('morning-pings booted');
 }

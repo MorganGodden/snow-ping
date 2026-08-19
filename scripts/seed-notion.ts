@@ -48,6 +48,78 @@ const DATABASE_SPECS: DatabaseSpec[] = [
       CompletedAt: { date: {} },
     },
   },
+  {
+    envVar: 'NOTION_DS_READING_BACKLOG',
+    title: 'Reading Backlog',
+    properties: {
+      Name: { title: {} },
+      Tracks: {
+        multi_select: {
+          options: [
+            { name: 'Vue', color: 'green' },
+            { name: 'Nuxt', color: 'default' },
+            { name: 'TypeScript', color: 'blue' },
+            { name: 'Architecture', color: 'purple' },
+            { name: 'Testing', color: 'orange' },
+            { name: 'Methodology', color: 'pink' },
+            { name: 'Tooling', color: 'gray' },
+          ],
+        },
+      },
+      Subtopic: { rich_text: {} },
+      Difficulty: {
+        select: {
+          options: [
+            { name: 'Intro', color: 'green' },
+            { name: 'Core', color: 'yellow' },
+            { name: 'Advanced', color: 'red' },
+          ],
+        },
+      },
+      // select, not status: Backlog/Active/Done/Skipped don't fit Notion's fixed 3-group status scheme.
+      Status: {
+        select: {
+          options: [
+            { name: 'Backlog', color: 'gray' },
+            { name: 'Active', color: 'blue' },
+            { name: 'Done', color: 'green' },
+            { name: 'Skipped', color: 'red' },
+          ],
+        },
+      },
+      Priority: { number: { format: 'number' } },
+      EstimatedMinutes: { number: { format: 'number' } },
+      ResourceURL: { url: {} },
+      // Newline-joined list of extra URLs — read/written as plain rich_text, split/joined by the caller.
+      ExtraResources: { rich_text: {} },
+      SourceType: {
+        select: {
+          options: [
+            { name: 'docs', color: 'blue' },
+            { name: 'blog', color: 'green' },
+            { name: 'paper', color: 'purple' },
+            { name: 'video', color: 'red' },
+            { name: 'spec', color: 'orange' },
+            { name: 'release-notes', color: 'gray' },
+          ],
+        },
+      },
+      AddedBy: {
+        select: {
+          options: [
+            { name: 'seed', color: 'gray' },
+            { name: 'claude-curation', color: 'purple' },
+            { name: 'manual', color: 'blue' },
+          ],
+        },
+      },
+      // Also doubles as the Claude-summary cache — non-empty means "already summarised".
+      Summary: { rich_text: {} },
+      DateAdded: { date: {} },
+      DateCompleted: { date: {} },
+      CarriedCount: { number: { format: 'number' } },
+    },
+  },
 ];
 
 async function seedOne(client: NotionClient, spec: DatabaseSpec): Promise<string> {
@@ -103,6 +175,21 @@ async function seedOne(client: NotionClient, spec: DatabaseSpec): Promise<string
   return dataSourceId;
 }
 
+/**
+ * Prerequisites is a self-relation (ReadingItem -> ReadingItem) and can't be part of the
+ * static DATABASE_SPECS properties — Notion needs the data source's own id to build a
+ * relation pointing at it, which doesn't exist until after creation. Idempotent: safe to
+ * run on every seed pass.
+ */
+async function ensureSelfRelation(client: NotionClient, dataSourceId: string, propertyName: string): Promise<void> {
+  const ds = await client.getDataSource(dataSourceId);
+  if (ds.properties[propertyName]?.type === 'relation') return;
+  logger.info(`adding self-relation property "${propertyName}"`, { dataSourceId });
+  await client.updateDataSourceSchema(dataSourceId, {
+    [propertyName]: { relation: { data_source_id: dataSourceId, type: 'single_property', single_property: {} } },
+  });
+}
+
 async function main(): Promise<void> {
   const token = process.env.NOTION_TOKEN;
   if (!token) {
@@ -114,6 +201,9 @@ async function main(): Promise<void> {
   console.log('Seeding/validating Notion databases...\n');
   for (const spec of DATABASE_SPECS) {
     const id = await seedOne(client, spec);
+    if (spec.envVar === 'NOTION_DS_READING_BACKLOG') {
+      await ensureSelfRelation(client, id, 'Prerequisites');
+    }
     console.log(`  ${spec.envVar}=${id}`);
   }
   console.log('\nCopy the lines above into .env.');

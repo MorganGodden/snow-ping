@@ -67,6 +67,7 @@ export const titleProp = (content: string, url?: string) => ({
   title: [{ type: 'text' as const, text: { content, ...(url ? { link: { url } } : {}) } }],
 });
 export const richTextProp = (content: string) => ({ rich_text: [{ type: 'text' as const, text: { content } }] });
+export const multiSelectProp = (names: string[]) => ({ multi_select: names.map((name) => ({ name })) });
 export const statusProp = (name: string) => ({ status: { name } });
 export const selectProp = (name: string) => ({ select: { name } });
 export const dateProp = (isoDate: string | null) => ({ date: isoDate ? { start: isoDate } : null });

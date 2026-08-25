@@ -10,6 +10,8 @@ export interface ClaudeCallOptions<T> {
   maxTurns?: number;
   maxBudgetUsd?: number;
   timeoutMs?: number;
+  /** Tool names to pre-approve (e.g. ['WebSearch', 'WebFetch']) — skips the interactive permission prompt for exactly these tools. Omit for tool-free calls (the default; no tools are pre-approved). */
+  allowedTools?: string[];
   logger: Logger;
   label: string;
 }
@@ -90,6 +92,10 @@ async function runOnce<T>(opts: ClaudeCallOptions<T>): Promise<RawAttempt> {
     '--max-budget-usd',
     String(opts.maxBudgetUsd ?? 0.4),
   ];
+
+  if (opts.allowedTools && opts.allowedTools.length > 0) {
+    args.push('--allowedTools', ...opts.allowedTools);
+  }
 
   const childEnv: NodeJS.ProcessEnv = { ...process.env, CLAUDE_CODE_OAUTH_TOKEN: opts.oauthToken };
   delete childEnv.ANTHROPIC_API_KEY;

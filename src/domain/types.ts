@@ -1,4 +1,4 @@
-export type JobName = 'todo' | 'tech' | 'comics';
+export type JobName = 'todo' | 'tech' | 'comics' | 'curate';
 
 export type ButtonAction = 'done' | 'defer' | 'skip';
 export type ButtonTrack = 'todo' | 'tech' | 'comic';
@@ -30,7 +30,7 @@ export interface TaskItem {
   firstPinged: string | null;
 }
 
-export type ReadingTrack = 'Vue' | 'Nuxt' | 'TypeScript' | 'Architecture' | 'Testing' | 'Methodology' | 'Tooling';
+export type ReadingTrack = 'UI/UX' | 'Vue' | 'Nuxt' | 'TypeScript' | 'Architecture' | 'Testing' | 'Methodology' | 'Tooling';
 export type ReadingDifficulty = 'Intro' | 'Core' | 'Advanced';
 export type ReadingStatus = 'Backlog' | 'Active' | 'Done' | 'Skipped';
 

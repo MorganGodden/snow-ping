@@ -53,6 +53,7 @@ const DATABASE_SPECS: DatabaseSpec[] = [
       Tracks: {
         multi_select: {
           options: [
+            { name: 'UI/UX', color: 'pink' },
             { name: 'Vue', color: 'green' },
             { name: 'Nuxt', color: 'default' },
             { name: 'TypeScript', color: 'blue' },

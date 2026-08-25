@@ -9,6 +9,7 @@ import { routeInteraction } from './interactions/router.js';
 import { runTodoJob } from './jobs/todo.js';
 import { runTechJob } from './jobs/tech.js';
 import { runComicsJob } from './jobs/comics.js';
+import { runCurateJob } from './jobs/curate.js';
 
 const PING_COMMAND = new SlashCommandBuilder()
   .setName('ping')
@@ -22,7 +23,12 @@ const PING_COMMAND = new SlashCommandBuilder()
           .setName('job')
           .setDescription('Which job to run')
           .setRequired(true)
-          .addChoices({ name: 'Todo', value: 'todo' }, { name: 'Tech', value: 'tech' }, { name: 'Comics', value: 'comics' }),
+          .addChoices(
+            { name: 'Todo', value: 'todo' },
+            { name: 'Tech', value: 'tech' },
+            { name: 'Comics', value: 'comics' },
+            { name: 'Curate', value: 'curate' },
+          ),
       ),
   );
 
@@ -42,9 +48,12 @@ async function main(): Promise<void> {
 
   const scheduler = new Scheduler(
     [
-      { name: 'comics', cronExpr: '0 8 * * 1-5', run: () => runComicsJob({ config, logger, bot }) },
+      { name: 'comics', cronExpr: '0 8 * * *', run: () => runComicsJob({ config, logger, bot }) },
       { name: 'tech', cronExpr: '0 12 * * 1-5', run: () => runTechJob({ config, logger, bot }) },
-      { name: 'todo', cronExpr: '45 17 * * 1-5', run: () => runTodoJob({ config, logger, bot }) },
+      { name: 'todo', cronExpr: '45 17 * * *', run: () => runTodoJob({ config, logger, bot }) },
+      // Weekly, not daily: sourcing uses web search + a larger Claude budget, and there's no
+      // need to hunt for new topics faster than the daily tech job can work through the backlog.
+      { name: 'curate', cronExpr: '0 19 * * 0', run: () => runCurateJob({ config, logger, bot }) },
     ],
     state,
     logger,

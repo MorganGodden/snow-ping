@@ -14,12 +14,14 @@ import { todayLondon } from '../src/lib/time.js';
 import { runTodoJob } from '../src/jobs/todo.js';
 import { runTechJob } from '../src/jobs/tech.js';
 import { runComicsJob } from '../src/jobs/comics.js';
+import { runCurateJob } from '../src/jobs/curate.js';
 import type { JobName } from '../src/domain/types.js';
 
 const JOBS: Record<JobName, typeof runTodoJob> = {
   todo: runTodoJob,
   tech: runTechJob,
   comics: runComicsJob,
+  curate: runCurateJob,
 };
 
 async function main(): Promise<void> {

@@ -276,6 +276,7 @@ async function checkNotion(): Promise<void> {
     ['Reading Backlog', process.env.NOTION_DS_READING_BACKLOG],
     ['Comics Queue', process.env.NOTION_DS_COMICS_QUEUE],
     ['Comics Series', process.env.NOTION_DS_COMICS_SERIES],
+    ['Nutrition Log', process.env.NOTION_DS_NUTRITION_LOG],
   ];
   for (const [name, id] of dataSources) {
     if (!id) {
@@ -301,6 +302,7 @@ async function checkDiscord(): Promise<void> {
     ['todo', process.env.CHANNEL_TODO],
     ['tech', process.env.CHANNEL_TECH],
     ['comics', process.env.CHANNEL_COMICS],
+    ['nutrition', process.env.CHANNEL_NUTRITION],
   ];
   if (!token) return record('5.9 Discord', 'skip', 'DISCORD_TOKEN not set');
 

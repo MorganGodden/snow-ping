@@ -1,6 +1,6 @@
 #!/usr/bin/env tsx
 /**
- * Manual job trigger: `npm run job -- todo|tech|comics`.
+ * Manual job trigger: `npm run job -- todo|tech|comics|curate|nutrition`.
  * A short-lived process — logs in, runs one job, exits. Not safe to run
  * concurrently with the long-running daemon's cron firing the same job;
  * for routine manual re-triggers once deployed, prefer the `/ping run`
@@ -15,6 +15,7 @@ import { runTodoJob } from '../src/jobs/todo.js';
 import { runTechJob } from '../src/jobs/tech.js';
 import { runComicsJob } from '../src/jobs/comics.js';
 import { runCurateJob } from '../src/jobs/curate.js';
+import { runNutritionJob } from '../src/jobs/nutrition.js';
 import type { JobName } from '../src/domain/types.js';
 
 const JOBS: Record<JobName, typeof runTodoJob> = {
@@ -22,6 +23,7 @@ const JOBS: Record<JobName, typeof runTodoJob> = {
   tech: runTechJob,
   comics: runComicsJob,
   curate: runCurateJob,
+  nutrition: runNutritionJob,
 };
 
 async function main(): Promise<void> {
@@ -43,7 +45,15 @@ async function main(): Promise<void> {
 
   logger.info('manual job run starting', { job: jobName });
   await JOBS[jobName]({ config, logger, bot });
-  await state.recordRun(jobName, todayLondon());
+  try {
+    // Bookkeeping only (Notion remains the source of truth, per lib/state.ts) — STATE_FILE
+    // defaults to the container's /data mount, which a local, non-Docker invocation of this
+    // script generally can't write to. Don't let that make an otherwise-successful job run
+    // look like a failure; the daemon's Scheduler already tolerates this the same way.
+    await state.recordRun(jobName, todayLondon());
+  } catch (err) {
+    logger.warn('manual job run: failed to record run bookkeeping (STATE_FILE not writable here?)', { err });
+  }
   logger.info('manual job run finished', { job: jobName });
 
   bot.client.destroy();

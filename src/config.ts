@@ -8,6 +8,7 @@ const EnvSchema = z.object({
   CHANNEL_TODO: snowflake,
   CHANNEL_TECH: snowflake,
   CHANNEL_COMICS: snowflake,
+  CHANNEL_NUTRITION: snowflake,
 
   NOTION_TOKEN: z.string().min(1),
   NOTION_VERSION: z.string().min(1).default('2025-09-03'),
@@ -15,6 +16,7 @@ const EnvSchema = z.object({
   NOTION_DS_READING_BACKLOG: z.string().min(1),
   NOTION_DS_COMICS_QUEUE: z.string().min(1),
   NOTION_DS_COMICS_SERIES: z.string().min(1),
+  NOTION_DS_NUTRITION_LOG: z.string().min(1),
 
   KOMGA_INTERNAL_URL: z.string().url(),
   KOMGA_PUBLIC_URL: z.string().url(),
@@ -44,7 +46,15 @@ let cached: Env | undefined;
 export function loadConfig(source: NodeJS.ProcessEnv = process.env): Env {
   if (cached) return cached;
 
-  const result = EnvSchema.safeParse(source);
+  // An unfilled-in placeholder like `KOMGA_USER=` (see .env.example) is present but empty once
+  // Node's --env-file actually loads it — treat that the same as the var being absent entirely,
+  // rather than as an explicit empty string failing the optional fields' min(1) checks below.
+  const normalized: NodeJS.ProcessEnv = {};
+  for (const [key, value] of Object.entries(source)) {
+    if (value !== '') normalized[key] = value;
+  }
+
+  const result = EnvSchema.safeParse(normalized);
   if (!result.success) {
     const lines = result.error.issues.map((issue) => `  - ${issue.path.join('.')}: ${issue.message}`);
     // eslint-disable-next-line no-console

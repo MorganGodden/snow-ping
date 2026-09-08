@@ -3,7 +3,7 @@ import type { ButtonAction, ButtonTrack, DecodedCustomId, SelectTrack } from './
 const PREFIX = 'v1';
 const BUTTON_ACTIONS: readonly ButtonAction[] = ['done', 'defer', 'skip'];
 const BUTTON_TRACKS: readonly ButtonTrack[] = ['todo', 'tech', 'comic'];
-const SELECT_TRACKS: readonly SelectTrack[] = ['todo'];
+const SELECT_TRACKS: readonly SelectTrack[] = ['todo', 'nutrition'];
 
 // Discord customId is capped at 100 chars; v1:done:comic:<32 hex> is 42 chars, well under.
 const BARE_NOTION_ID = /^[0-9a-f]{32}$/;
@@ -13,6 +13,8 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 // page (there isn't one yet), so router.ts matches them by exact string before decodeCustomId.
 export const ADD_TASK_BUTTON_ID = 'todo:add-task';
 export const ADD_TASK_MODAL_ID = 'todo:add-task-modal';
+export const ADD_NUTRITION_BUTTON_ID = 'nutrition:add-item';
+export const ADD_NUTRITION_MODAL_ID = 'nutrition:add-item-modal';
 
 /** Strips dashes so a Notion page UUID fits compactly into a customId or select option value. */
 export function stripDashes(notionPageId: string): string {

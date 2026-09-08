@@ -1,9 +1,10 @@
 import { MessageFlags, type Interaction } from 'discord.js';
-import { ADD_TASK_BUTTON_ID, ADD_TASK_MODAL_ID, decodeCustomId } from '../domain/customId.js';
+import { ADD_NUTRITION_BUTTON_ID, ADD_NUTRITION_MODAL_ID, ADD_TASK_BUTTON_ID, ADD_TASK_MODAL_ID, decodeCustomId } from '../domain/customId.js';
 import { isButtonInteraction, isSelectInteraction } from '../clients/discord.js';
 import { handleAddTaskButton, handleAddTaskModalSubmit, handleTodoSelect } from './handlers/todo.js';
 import { handleTechButton } from './handlers/tech.js';
 import { handleComicButton } from './handlers/comics.js';
+import { handleAddNutritionButton, handleAddNutritionModalSubmit, handleNutritionSelect } from './handlers/nutrition.js';
 import { handlePingCommand } from './handlers/ping.js';
 import type { HandlerContext } from './handlers/todo.js';
 
@@ -30,6 +31,14 @@ export async function routeInteraction(interaction: Interaction, ctx: HandlerCon
     await handleAddTaskModalSubmit(interaction, ctx);
     return;
   }
+  if (isButtonInteraction(interaction) && interaction.customId === ADD_NUTRITION_BUTTON_ID) {
+    await handleAddNutritionButton(interaction);
+    return;
+  }
+  if (interaction.isModalSubmit() && interaction.customId === ADD_NUTRITION_MODAL_ID) {
+    await handleAddNutritionModalSubmit(interaction, ctx);
+    return;
+  }
 
   if (!isButtonInteraction(interaction) && !isSelectInteraction(interaction)) return;
 
@@ -45,6 +54,10 @@ export async function routeInteraction(interaction: Interaction, ctx: HandlerCon
 
   try {
     if (decoded.kind === 'select' && isSelectInteraction(interaction)) {
+      if (decoded.track === 'nutrition') {
+        await handleNutritionSelect(interaction, decoded, ctx);
+        return;
+      }
       await handleTodoSelect(interaction, decoded, ctx);
       return;
     }

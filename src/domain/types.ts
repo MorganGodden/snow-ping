@@ -1,8 +1,8 @@
-export type JobName = 'todo' | 'tech' | 'comics' | 'curate';
+export type JobName = 'todo' | 'tech' | 'comics' | 'curate' | 'nutrition';
 
 export type ButtonAction = 'done' | 'defer' | 'skip';
 export type ButtonTrack = 'todo' | 'tech' | 'comic';
-export type SelectTrack = 'todo';
+export type SelectTrack = 'todo' | 'nutrition';
 
 export interface DecodedButtonId {
   kind: 'button';
@@ -68,6 +68,14 @@ export interface ComicQueueItem {
   sourceLink: string;
   dateCompleted: string | null;
   carriedCount: number;
+}
+
+export interface NutritionItem {
+  pageId: string;
+  description: string;
+  calories: number;
+  proteinG: number;
+  loggedDate: string;
 }
 
 export type ComicSeriesStatus = 'Unread' | 'Reading' | 'Finished' | 'Abandoned';

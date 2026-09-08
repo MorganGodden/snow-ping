@@ -10,6 +10,7 @@ import { runTodoJob } from './jobs/todo.js';
 import { runTechJob } from './jobs/tech.js';
 import { runComicsJob } from './jobs/comics.js';
 import { runCurateJob } from './jobs/curate.js';
+import { runNutritionJob } from './jobs/nutrition.js';
 
 const PING_COMMAND = new SlashCommandBuilder()
   .setName('ping')
@@ -28,6 +29,7 @@ const PING_COMMAND = new SlashCommandBuilder()
             { name: 'Tech', value: 'tech' },
             { name: 'Comics', value: 'comics' },
             { name: 'Curate', value: 'curate' },
+            { name: 'Nutrition', value: 'nutrition' },
           ),
       ),
   );
@@ -48,6 +50,7 @@ async function main(): Promise<void> {
 
   const scheduler = new Scheduler(
     [
+      { name: 'nutrition', cronExpr: '0 7 * * *', run: () => runNutritionJob({ config, logger, bot }) },
       { name: 'comics', cronExpr: '0 8 * * *', run: () => runComicsJob({ config, logger, bot }) },
       { name: 'tech', cronExpr: '0 12 * * 1-5', run: () => runTechJob({ config, logger, bot }) },
       { name: 'todo', cronExpr: '45 17 * * *', run: () => runTodoJob({ config, logger, bot }) },

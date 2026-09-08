@@ -4,6 +4,7 @@ dist/
 data/*.json
 !data/.gitkeep
 *.log
+*.swp
 .DS_Store
 komga/config/
 comics/*

@@ -177,6 +177,11 @@ export class NotionClient {
     return this.#request('PATCH', `/pages/${pageId}`, { properties });
   }
 
+  /** Notion has no hard delete via the API — archiving is the closest equivalent and is reversible from the UI. */
+  async archivePage(pageId: string): Promise<NotionPage> {
+    return this.#request('PATCH', `/pages/${pageId}`, { archived: true });
+  }
+
   async createPage(parent: { data_source_id: string } | { page_id: string }, properties: Record<string, unknown>): Promise<NotionPage> {
     return this.#request('POST', '/pages', { parent, properties });
   }

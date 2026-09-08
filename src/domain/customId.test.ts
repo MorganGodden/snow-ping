@@ -21,6 +21,14 @@ describe('customId round-trip', () => {
     expect(decoded).toEqual({ kind: 'select', track: 'todo', date: '2026-08-18' });
   });
 
+  it('encodes and decodes a nutrition select id', () => {
+    const encoded = encodeSelectId('nutrition', '2026-08-18');
+    expect(encoded).toBe('v1:sel:nutrition:2026-08-18');
+
+    const decoded = decodeCustomId(encoded);
+    expect(decoded).toEqual({ kind: 'select', track: 'nutrition', date: '2026-08-18' });
+  });
+
   it('round-trips every button action/track combination', () => {
     const actions = ['done', 'defer', 'skip'] as const;
     const tracks = ['todo', 'tech', 'comic'] as const;

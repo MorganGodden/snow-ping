@@ -4,7 +4,7 @@
  * data_source_id for .env. Deliberately does not go through src/config.ts's
  * strict parse (that requires the data source ids this script produces).
  *
- * All four databases (Tasks, Reading Backlog, Comics Series, Comics Queue) are defined below.
+ * All five databases (Tasks, Reading Backlog, Comics Series, Comics Queue, Nutrition Log) are defined below.
  *
  * Requires NOTION_TOKEN and NOTION_PARENT_PAGE_ID (a page shared with the
  * integration) in the environment. NOTION_PARENT_PAGE_ID is seed-only —
@@ -178,6 +178,18 @@ const DATABASE_SPECS: DatabaseSpec[] = [
       SourceLink: { url: {} },
       DateCompleted: { date: {} },
       CarriedCount: { number: { format: 'number' } },
+    },
+  },
+  {
+    envVar: 'NOTION_DS_NUTRITION_LOG',
+    title: 'Nutrition Log',
+    properties: {
+      // The free-text entry as typed (or Claude's cleaned-up per-item label if it split one entry into several).
+      Name: { title: {} },
+      Calories: { number: { format: 'number' } },
+      ProteinG: { number: { format: 'number' } },
+      // The London-calendar day this item was logged on — each day's message only ever queries this date.
+      Date: { date: {} },
     },
   },
 ];

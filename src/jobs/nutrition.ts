@@ -7,7 +7,7 @@ import {
   type ActionRowBuilder,
   type MessageActionRowComponentBuilder,
 } from '../clients/discord.js';
-import { ADD_NUTRITION_BUTTON_ID, encodeSelectId, stripDashes } from '../domain/customId.js';
+import { encodeAddNutritionId, encodeSelectId, stripDashes } from '../domain/customId.js';
 import { getDate, getNumber, getTitle } from '../lib/notionProps.js';
 import { todayLondon } from '../lib/time.js';
 import type { NutritionItem } from '../domain/types.js';
@@ -41,8 +41,8 @@ export function nutritionTotals(items: NutritionItem[]): { calories: number; pro
   return items.reduce((acc, i) => ({ calories: acc.calories + i.calories, proteinG: acc.proteinG + i.proteinG }), { calories: 0, proteinG: 0 });
 }
 
-export function buildAddNutritionRow(): ActionRowBuilder<MessageActionRowComponentBuilder> {
-  return buildButtonRow([{ customId: ADD_NUTRITION_BUTTON_ID, label: '+ Log food/drink', style: ButtonStyle.Secondary }]);
+export function buildAddNutritionRow(date: string): ActionRowBuilder<MessageActionRowComponentBuilder> {
+  return buildButtonRow([{ customId: encodeAddNutritionId(date), label: '+ Log food/drink', style: ButtonStyle.Secondary }]);
 }
 
 /**
@@ -75,7 +75,7 @@ export function buildNutritionMessage(items: NutritionItem[], today: string): { 
       ),
     );
   }
-  components.push(buildAddNutritionRow());
+  components.push(buildAddNutritionRow(today));
 
   return { embed, components };
 }

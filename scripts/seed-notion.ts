@@ -53,6 +53,10 @@ const DATABASE_SPECS: DatabaseSpec[] = [
       Tracks: {
         multi_select: {
           options: [
+            { name: 'AI', color: 'purple' },
+            { name: 'Agentic Coding', color: 'blue' },
+            { name: 'Plugins & Skills', color: 'green' },
+            { name: 'Product', color: 'yellow' },
             { name: 'UI/UX', color: 'pink' },
             { name: 'Vue', color: 'green' },
             { name: 'Nuxt', color: 'default' },
@@ -82,6 +86,7 @@ const DATABASE_SPECS: DatabaseSpec[] = [
             { name: 'Active', color: 'blue' },
             { name: 'Done', color: 'green' },
             { name: 'Skipped', color: 'red' },
+            { name: 'Retired', color: 'brown' },
           ],
         },
       },
@@ -99,6 +104,7 @@ const DATABASE_SPECS: DatabaseSpec[] = [
             { name: 'video', color: 'red' },
             { name: 'spec', color: 'orange' },
             { name: 'release-notes', color: 'gray' },
+            { name: 'repo', color: 'yellow' },
           ],
         },
       },
@@ -113,6 +119,7 @@ const DATABASE_SPECS: DatabaseSpec[] = [
       },
       // Also doubles as the Claude-summary cache — non-empty means "already summarised".
       Summary: { rich_text: {} },
+      PublishedDate: { date: {} },
       DateAdded: { date: {} },
       DateCompleted: { date: {} },
       CarriedCount: { number: { format: 'number' } },
@@ -194,11 +201,38 @@ const DATABASE_SPECS: DatabaseSpec[] = [
   },
 ];
 
+interface SelectOption {
+  id?: string;
+  name: string;
+  color?: string;
+}
+
+type ExistingProperty = { type: string } & Partial<Record<'select' | 'multi_select', { options: SelectOption[] }>>;
+
+/**
+ * Notion replaces a property's option list on update, and removing an option strips it from every
+ * page using it, so new options always go in alongside the existing ones.
+ */
+function missingOptions(spec: DatabaseSpec, existingProperties: Record<string, ExistingProperty>): Record<string, unknown> {
+  const updates: Record<string, unknown> = {};
+  for (const [name, config] of Object.entries(spec.properties)) {
+    const [kind, wanted] = Object.entries(config as Record<string, { options?: SelectOption[] }>)[0] ?? [];
+    if (kind !== 'select' && kind !== 'multi_select') continue;
+    const current = existingProperties[name]?.[kind]?.options;
+    if (!current || !wanted?.options) continue;
+    const added = wanted.options.filter((option) => !current.some((c) => c.name === option.name));
+    if (added.length === 0) continue;
+    const kept = current.map(({ id, name: optionName, color }) => ({ id, name: optionName, color }));
+    updates[name] = { [kind]: { options: [...kept, ...added] } };
+  }
+  return updates;
+}
+
 async function seedOne(client: NotionClient, spec: DatabaseSpec): Promise<string> {
   const existingId = process.env[spec.envVar];
 
   let dataSourceId: string;
-  let existingProperties: Record<string, { type: string }>;
+  let existingProperties: Record<string, ExistingProperty>;
 
   if (existingId) {
     logger.info(`${spec.title}: ${spec.envVar} already set, validating`, { dataSourceId: existingId });
@@ -241,6 +275,12 @@ async function seedOne(client: NotionClient, spec: DatabaseSpec): Promise<string
   if (Object.keys(missing).length > 0) {
     logger.info(`${spec.title}: adding missing properties`, { properties: Object.keys(missing) });
     await client.updateDataSourceSchema(dataSourceId, missing);
+  }
+
+  const options = missingOptions(spec, existingProperties);
+  if (Object.keys(options).length > 0) {
+    logger.info(`${spec.title}: adding missing options`, { properties: Object.keys(options) });
+    await client.updateDataSourceSchema(dataSourceId, options);
   }
 
   console.log(`✅ Validated "${spec.title}" -> data_source_id=${dataSourceId}`);

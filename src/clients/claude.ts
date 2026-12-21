@@ -28,12 +28,44 @@ interface ClaudeEnvelope {
   total_cost_usd: number;
 }
 
+export interface ClaudeCallReport {
+  label: string;
+  durationMs: number;
+  ok: boolean;
+  reason?: string;
+  costUsd: number;
+}
+
+let callListener: ((report: ClaudeCallReport) => void) | undefined;
+
+/** Hears about every finished call (the dashboard's Claude history). One listener; a later call replaces it. */
+export function onClaudeCall(listener: (report: ClaudeCallReport) => void): void {
+  callListener = listener;
+}
+
 /**
  * Every call has a caller-visible deterministic fallback path (§6): a stuck,
  * failing, or invalid Claude Code invocation must never throw past this
  * function — callers branch on `ok` and post raw data instead.
  */
 export async function callClaude<T>(opts: ClaudeCallOptions<T>): Promise<ClaudeCallResult<T>> {
+  const started = Date.now();
+  const result = await callClaudeWithRetry(opts);
+  try {
+    callListener?.({
+      label: opts.label,
+      durationMs: Date.now() - started,
+      ok: result.ok,
+      ...(result.ok ? {} : { reason: result.reason }),
+      costUsd: result.costUsd,
+    });
+  } catch {
+    // Monitoring must never break a job.
+  }
+  return result;
+}
+
+async function callClaudeWithRetry<T>(opts: ClaudeCallOptions<T>): Promise<ClaudeCallResult<T>> {
   const attempt = await runOnce(opts);
   if (attempt.ok) {
     const parsed = opts.schema.safeParse(attempt.envelope.structured_output ?? tryParseJson(attempt.envelope.result));

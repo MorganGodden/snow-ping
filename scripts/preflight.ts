@@ -303,6 +303,7 @@ async function checkDiscord(): Promise<void> {
     ['tech', process.env.CHANNEL_TECH],
     ['comics', process.env.CHANNEL_COMICS],
     ['nutrition', process.env.CHANNEL_NUTRITION],
+    ['alerts', process.env.CHANNEL_ALERTS],
   ];
   if (!token) return record('5.9 Discord', 'skip', 'DISCORD_TOKEN not set');
 

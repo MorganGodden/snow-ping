@@ -3,11 +3,10 @@ import { z } from 'zod';
 import { TextInputStyle, buildModal } from '../../clients/discord.js';
 import { NotionClient } from '../../clients/notion.js';
 import { callClaude } from '../../clients/claude.js';
-import { ADD_NUTRITION_MODAL_ID, toDashedUuid } from '../../domain/customId.js';
+import { encodeAddNutritionId, toDashedUuid } from '../../domain/customId.js';
 import type { DecodedSelectId } from '../../domain/types.js';
 import type { HandlerContext } from './todo.js';
 import { dateProp, numberProp, titleProp } from '../../lib/notionProps.js';
-import { todayLondon } from '../../lib/time.js';
 import { buildNutritionMessage, queryNutritionItemsForDate } from '../../jobs/nutrition.js';
 
 const NUTRITION_TEXT_FIELD = 'text';
@@ -60,17 +59,25 @@ function buildEstimatePrompt(text: string): string {
 
 /**
  * showModal() must be this interaction's first and only direct response — no deferUpdate()/reply()
- * before it — so router.ts matches this by fixed customId before decodeCustomId ever sees it.
+ * before it — so router.ts decodes and dispatches this before the button/select-only filter that
+ * the rest of its handling relies on. `date` is the message's own day (see DecodedAddNutritionId),
+ * not necessarily today — reused verbatim as the modal's customId so the submit handler below
+ * knows which day to write to without guessing from the current wall-clock date.
  */
-export async function handleAddNutritionButton(interaction: ButtonInteraction): Promise<void> {
-  const modal = buildModal(ADD_NUTRITION_MODAL_ID, 'Log food or drink', [
+export async function handleAddNutritionButton(interaction: ButtonInteraction, date: string): Promise<void> {
+  const modal = buildModal(encodeAddNutritionId(date), `Log food or drink — ${date}`, [
     { customId: NUTRITION_TEXT_FIELD, label: 'What did you have?', style: TextInputStyle.Paragraph, required: true, maxLength: 300 },
   ]);
   await interaction.showModal(modal);
 }
 
-/** Estimates the free-text entry via Claude, writes one Notion page per resulting item, then rebuilds today's message from Notion. */
-export async function handleAddNutritionModalSubmit(interaction: ModalSubmitInteraction, ctx: HandlerContext): Promise<void> {
+/**
+ * Estimates the free-text entry via Claude, writes one Notion page per resulting item dated
+ * `date`, then rebuilds *that day's* message from Notion — always `date` (the message's own day,
+ * from its customId), never today's wall-clock date, so a click on an old message can't silently
+ * overwrite it with a different day's (near-empty) content.
+ */
+export async function handleAddNutritionModalSubmit(interaction: ModalSubmitInteraction, date: string, ctx: HandlerContext): Promise<void> {
   const text = interaction.fields.getTextInputValue(NUTRITION_TEXT_FIELD).trim();
   if (!text) {
     await interaction.reply({ content: '⚠️ That was empty — nothing added.', flags: MessageFlags.Ephemeral });
@@ -101,7 +108,6 @@ export async function handleAddNutritionModalSubmit(interaction: ModalSubmitInte
   }
 
   const notion = new NotionClient({ token: ctx.config.NOTION_TOKEN, version: ctx.config.NOTION_VERSION, logger: ctx.logger });
-  const today = todayLondon();
 
   try {
     for (const item of result.data.items) {
@@ -111,7 +117,7 @@ export async function handleAddNutritionModalSubmit(interaction: ModalSubmitInte
           Name: titleProp(item.description),
           Calories: numberProp(Math.round(item.calories)),
           ProteinG: numberProp(Math.round(item.proteinG)),
-          Date: dateProp(today),
+          Date: dateProp(date),
         },
       );
     }
@@ -121,8 +127,8 @@ export async function handleAddNutritionModalSubmit(interaction: ModalSubmitInte
     return;
   }
 
-  const items = await queryNutritionItemsForDate(notion, ctx.config.NOTION_DS_NUTRITION_LOG, today);
-  const { embed, components } = buildNutritionMessage(items, today);
+  const items = await queryNutritionItemsForDate(notion, ctx.config.NOTION_DS_NUTRITION_LOG, date);
+  const { embed, components } = buildNutritionMessage(items, date);
   await interaction.editReply({ embeds: [embed], components });
 
   ctx.logger.info('nutrition modal: added item(s)', { count: result.data.items.length, raw: text });

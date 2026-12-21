@@ -2,6 +2,13 @@ import { z } from 'zod';
 
 const snowflake = z.string().regex(/^\d{17,20}$/, 'expected a Discord snowflake');
 
+/** A comma-separated list of origins; unset or empty means none. */
+const origins = z
+  .string()
+  .optional()
+  .transform((s) => (s ?? '').split(',').map((o) => o.trim()).filter(Boolean))
+  .pipe(z.array(z.string().regex(/^https?:\/\/[^/\s]+$/, 'expected an origin like http://host:port, no path')));
+
 const EnvSchema = z.object({
   DISCORD_TOKEN: z.string().min(1),
   DISCORD_GUILD_ID: snowflake,
@@ -9,6 +16,7 @@ const EnvSchema = z.object({
   CHANNEL_TECH: snowflake,
   CHANNEL_COMICS: snowflake,
   CHANNEL_NUTRITION: snowflake,
+  CHANNEL_ALERTS: snowflake,
 
   NOTION_TOKEN: z.string().min(1),
   NOTION_VERSION: z.string().min(1).default('2025-09-03'),
@@ -26,9 +34,29 @@ const EnvSchema = z.object({
 
   CLAUDE_CODE_OAUTH_TOKEN: z.string().min(1),
 
+  // Optional: raises NVD's rate limit from 5 to 50 requests per 30s, so the vulns job runs faster.
+  NVD_API_KEY: z.string().min(1).optional(),
+
   TZ: z.literal('Europe/London'),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
   STATE_FILE: z.string().min(1).default('/data/state.json'),
+
+  // Monitoring dashboard (src/dashboard): basic-auth password for the page, and a separate
+  // read-only bearer token for Homepage's tile. Unset password = no login; unset token = no tile.
+  DASHBOARD_PASSWORD: z.string().min(1).optional(),
+  DASHBOARD_WIDGET_TOKEN: z.string().min(16).optional(),
+  // Second listener for `tailscale serve` on the host, published on the host's 127.0.0.1 only.
+  // Requests on it skip the password when they come from DASHBOARD_TAILNET_PEER (the network
+  // gateway, which is how the host's loopback appears) with Tailscale's login header. Unset = off.
+  DASHBOARD_TAILNET_PORT: z.coerce.number().int().min(1).max(65535).optional(),
+  DASHBOARD_TAILNET_PEER: z.string().ip().optional(),
+  // Addresses for the /now page, kept in .env so this public repo doesn't map the home network.
+  // Comma-separated origins (scheme://host[:port]) of Homepage, allowed to frame /now.
+  DASHBOARD_FRAME_ANCESTORS: origins,
+  // Comma-separated http:// origins the /now buttons may post from on the LAN listener.
+  DASHBOARD_LAN_ORIGINS: origins,
+  // The /now page's own https:// origin on Tailscale, the only one accepted on that listener.
+  DASHBOARD_TAILNET_ORIGIN: z.string().url().optional(),
 }).superRefine((env, ctx) => {
   if (!env.KOMGA_API_KEY && !(env.KOMGA_USER && env.KOMGA_PASSWORD)) {
     ctx.addIssue({

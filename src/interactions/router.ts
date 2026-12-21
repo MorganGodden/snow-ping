@@ -1,5 +1,5 @@
 import { MessageFlags, type Interaction } from 'discord.js';
-import { ADD_NUTRITION_BUTTON_ID, ADD_NUTRITION_MODAL_ID, ADD_TASK_BUTTON_ID, ADD_TASK_MODAL_ID, decodeCustomId } from '../domain/customId.js';
+import { ADD_TASK_BUTTON_ID, ADD_TASK_MODAL_ID, decodeCustomId } from '../domain/customId.js';
 import { isButtonInteraction, isSelectInteraction } from '../clients/discord.js';
 import { handleAddTaskButton, handleAddTaskModalSubmit, handleTodoSelect } from './handlers/todo.js';
 import { handleTechButton } from './handlers/tech.js';
@@ -31,13 +31,19 @@ export async function routeInteraction(interaction: Interaction, ctx: HandlerCon
     await handleAddTaskModalSubmit(interaction, ctx);
     return;
   }
-  if (isButtonInteraction(interaction) && interaction.customId === ADD_NUTRITION_BUTTON_ID) {
-    await handleAddNutritionButton(interaction);
-    return;
-  }
-  if (interaction.isModalSubmit() && interaction.customId === ADD_NUTRITION_MODAL_ID) {
-    await handleAddNutritionModalSubmit(interaction, ctx);
-    return;
+  // Nutrition's add button/modal share one v1 customId that encodes the message's own date (see
+  // encodeAddNutritionId/DecodedAddNutritionId) — decoded here, before the button/select-only
+  // filter below, so showModal() can still be this button interaction's first response.
+  if (isButtonInteraction(interaction) || interaction.isModalSubmit()) {
+    const addDecoded = decodeCustomId(interaction.customId);
+    if (addDecoded?.kind === 'addNutrition') {
+      if (isButtonInteraction(interaction)) {
+        await handleAddNutritionButton(interaction, addDecoded.date);
+      } else if (interaction.isModalSubmit()) {
+        await handleAddNutritionModalSubmit(interaction, addDecoded.date, ctx);
+      }
+      return;
+    }
   }
 
   if (!isButtonInteraction(interaction) && !isSelectInteraction(interaction)) return;

@@ -1,3 +1,7 @@
+# Fixed project name: keeps the snowping_claude-config volume (the Claude
+# login) from before the folder was renamed to snow-ping.
+name: snowping
+
 services:
   komga:
     image: gotson/komga:latest
@@ -10,18 +14,75 @@ services:
     volumes:
       - ./komga/config:/config
       - ./comics:/books
+    # The Cloudflare tunnel serves komga.godden.dev over cloudflare_net.
+    networks: [default, cloudflare_net]
+    labels:
+      homepage.group: Media
+      homepage.name: Komga
+      homepage.icon: komga.png
+      homepage.href: http://${HOMELAB_LAN_NAME:-localhost}:25600
+      homepage.description: Comic library
+      homepage.siteMonitor: http://${HOMELAB_LAN_IP:-127.0.0.1}:25600
 
   morning-pings:
+    # Claude worker: limits, labels and managed settings from ~/homelab.
+    extends:
+      file: ${HOMELAB_DIR:-../../homelab}/worker/compose-worker.yml
+      service: claude-worker
     build: .
     container_name: morning-pings
-    restart: unless-stopped
+    labels:
+      homepage.group: Claude
+      homepage.name: SnowPing
+      homepage.icon: mdi-bell-ring
+      homepage.href: ${DASHBOARD_HREF:-http://localhost:8081}
+      homepage.description: Morning pings and curation
+      homepage.siteMonitor: http://${HOMELAB_LAN_IP:-127.0.0.1}:${DASHBOARD_PORT:-8081}/healthz
+      # Read-only summary from /api/widget; the token never sits in this file.
+      homepage.widget.type: customapi
+      homepage.widget.url: http://${HOMELAB_LAN_IP:-127.0.0.1}:${DASHBOARD_PORT:-8081}/api/widget
+      homepage.widget.headers.Authorization: "Bearer {{HOMEPAGE_FILE_SNOWPING_WIDGET_TOKEN}}"
+      homepage.widget.mappings[0].field: jobs
+      homepage.widget.mappings[0].label: Jobs
+      homepage.widget.mappings[1].field: attention
+      homepage.widget.mappings[1].label: Attention
+      homepage.widget.mappings[2].field: services
+      homepage.widget.mappings[2].label: Services
+      homepage.widget.mappings[3].field: next
+      homepage.widget.mappings[3].label: Next
+    ports:
+      # The monitoring dashboard. Only reachable from this computer by default; set
+      # DASHBOARD_BIND=0.0.0.0 in .env to open it to the LAN (and set DASHBOARD_PASSWORD too).
+      - "${DASHBOARD_BIND:-127.0.0.1}:${DASHBOARD_PORT:-8081}:8080"
+      # Listener for `tailscale serve`. Host loopback only: containers and the LAN can't reach it.
+      - "127.0.0.1:18081:8090"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/healthz').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 60s
+      timeout: 10s
+      start_period: 60s
     depends_on:
       - komga
     env_file:
       - .env
+    environment:
+      # Listener for `tailscale serve`, published on 127.0.0.1:18081 above. It trusts only
+      # DASHBOARD_TAILNET_PEER from .env (the network's gateway, which is how the host's
+      # loopback appears; Komga shares the network) with Tailscale's login header.
+      # See src/dashboard/tailnet.ts.
+      DASHBOARD_TAILNET_PORT: "8090"
     volumes:
       - ./data:/data
       - claude-config:/home/node/.claude
+
+networks:
+  default:
+    # Claude worker range; see ~/homelab/README.md.
+    ipam:
+      config:
+        - subnet: ${WORKER_SUBNET:?set WORKER_SUBNET in .env (next free row in ~/homelab/README.md)}
+  cloudflare_net:
+    external: true
 
 volumes:
   claude-config:

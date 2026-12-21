@@ -12,7 +12,7 @@ import type { JobContext } from './todo.js';
 
 const RecommendationSchema = z.object({ seriesName: z.string().min(1), pitch: z.string().min(1) });
 
-function toQueueItem(page: { id: string; properties: Record<string, unknown> }): ComicQueueItem {
+export function toQueueItem(page: { id: string; properties: Record<string, unknown> }): ComicQueueItem {
   return {
     pageId: page.id,
     title: getTitle(page.properties, 'Name') || '(untitled)',
@@ -28,7 +28,14 @@ function toQueueItem(page: { id: string; properties: Record<string, unknown> }):
   };
 }
 
-function buildKomgaClient(ctx: JobContext): KomgaClient {
+/** Backlog and Active items in queue order: the job reads from the front. */
+export function queueCandidates(items: ComicQueueItem[]): ComicQueueItem[] {
+  return items
+    .filter((i) => i.status === 'Backlog' || i.status === 'Active')
+    .sort((a, b) => a.queuePosition - b.queuePosition || b.carriedCount - a.carriedCount);
+}
+
+export function buildKomgaClient(ctx: Pick<JobContext, 'config' | 'logger'>): KomgaClient {
   return new KomgaClient({
     internalUrl: ctx.config.KOMGA_INTERNAL_URL,
     publicUrl: ctx.config.KOMGA_PUBLIC_URL,
@@ -125,10 +132,7 @@ export async function runComicsJob(ctx: JobContext): Promise<void> {
   await reconcileMostRecentlyDone(notion, komga, ctx, today);
 
   const pages = await notion.queryDataSourceAll(ctx.config.NOTION_DS_COMICS_QUEUE);
-  const candidates = pages
-    .map(toQueueItem)
-    .filter((i) => i.status === 'Backlog' || i.status === 'Active')
-    .sort((a, b) => a.queuePosition - b.queuePosition || b.carriedCount - a.carriedCount);
+  const candidates = queueCandidates(pages.map(toQueueItem));
 
   const pageById = new Map(pages.map((p) => [p.id, p]));
 

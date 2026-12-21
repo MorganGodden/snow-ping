@@ -19,7 +19,10 @@ function serializeFields(fields: Record<string, unknown> | undefined): Record<st
   return out;
 }
 
-function createLogger(minLevel: Level, bindings: Record<string, unknown>): Logger {
+/** Receives every line that is written, after level filtering (the dashboard keeps warn/error). */
+export type LogSink = (line: { ts: string; level: Level; msg: string } & Record<string, unknown>) => void;
+
+function createLogger(minLevel: Level, bindings: Record<string, unknown>, sink?: LogSink): Logger {
   const write = (level: Level, msg: string, fields?: Record<string, unknown>) => {
     if (LEVEL_RANK[level] < LEVEL_RANK[minLevel]) return;
     const line = {
@@ -31,6 +34,7 @@ function createLogger(minLevel: Level, bindings: Record<string, unknown>): Logge
     };
     const out = level === 'error' || level === 'warn' ? process.stderr : process.stdout;
     out.write(`${JSON.stringify(line)}\n`);
+    sink?.(line);
   };
 
   return {
@@ -38,10 +42,10 @@ function createLogger(minLevel: Level, bindings: Record<string, unknown>): Logge
     info: (msg, fields) => write('info', msg, fields),
     warn: (msg, fields) => write('warn', msg, fields),
     error: (msg, fields) => write('error', msg, fields),
-    child: (childBindings) => createLogger(minLevel, { ...bindings, ...childBindings }),
+    child: (childBindings) => createLogger(minLevel, { ...bindings, ...childBindings }, sink),
   };
 }
 
-export function createRootLogger(minLevel: Level = 'info'): Logger {
-  return createLogger(minLevel, {});
+export function createRootLogger(minLevel: Level = 'info', sink?: LogSink): Logger {
+  return createLogger(minLevel, {}, sink);
 }

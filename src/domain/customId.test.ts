@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeCustomId, encodeButtonId, encodeSelectId, toDashedUuid } from './customId.js';
+import { decodeCustomId, encodeAddNutritionId, encodeButtonId, encodeSelectId, toDashedUuid } from './customId.js';
 
 const DASHED_ID = '1a2b3c4d-5e6f-7081-92a3-b4c5d6e7f809';
 const BARE_ID = '1a2b3c4d5e6f708192a3b4c5d6e7f809';
@@ -27,6 +27,18 @@ describe('customId round-trip', () => {
 
     const decoded = decodeCustomId(encoded);
     expect(decoded).toEqual({ kind: 'select', track: 'nutrition', date: '2026-08-18' });
+  });
+
+  it('encodes and decodes an add-nutrition id, carrying the message\'s own date rather than "today"', () => {
+    const encoded = encodeAddNutritionId('2026-08-18');
+    expect(encoded).toBe('v1:add:nutrition:2026-08-18');
+
+    const decoded = decodeCustomId(encoded);
+    expect(decoded).toEqual({ kind: 'addNutrition', date: '2026-08-18' });
+  });
+
+  it('rejects malformed dates at add-nutrition encode time', () => {
+    expect(() => encodeAddNutritionId('not-a-date')).toThrow();
   });
 
   it('round-trips every button action/track combination', () => {
@@ -67,6 +79,8 @@ describe('customId round-trip', () => {
       'v1:bogus:todo:' + BARE_ID,
       'v1:done:bogus:' + BARE_ID,
       'v1:done:todo:not-hex',
+      'v1:add:todo:2026-08-18',
+      'v1:add:nutrition:not-a-date',
       'v1:done:todo:' + BARE_ID + 'extra',
       'v1:sel:tech:2026-08-18',
       'v1:sel:todo:2026-8-18',

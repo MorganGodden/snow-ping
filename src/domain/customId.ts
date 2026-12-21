@@ -11,10 +11,10 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 // Fixed ids outside the v1 action/track/id scheme above: these don't target an existing Notion
 // page (there isn't one yet), so router.ts matches them by exact string before decodeCustomId.
+// Todo's add-task is dateless (it always appends in place to whatever message it's on); nutrition's
+// add is NOT — see encodeAddNutritionId below and DecodedAddNutritionId's doc comment.
 export const ADD_TASK_BUTTON_ID = 'todo:add-task';
 export const ADD_TASK_MODAL_ID = 'todo:add-task-modal';
-export const ADD_NUTRITION_BUTTON_ID = 'nutrition:add-item';
-export const ADD_NUTRITION_MODAL_ID = 'nutrition:add-item-modal';
 
 /** Strips dashes so a Notion page UUID fits compactly into a customId or select option value. */
 export function stripDashes(notionPageId: string): string {
@@ -36,6 +36,18 @@ export function encodeSelectId(track: SelectTrack, isoDate: string): string {
   return `${PREFIX}:sel:${track}:${isoDate}`;
 }
 
+/**
+ * One id, reused as both the "+ Log food/drink" button's customId and the modal shown from it —
+ * carrying the message's own date is what lets a click on an old message correctly act on that
+ * message's day rather than "today" at click time (see DecodedAddNutritionId).
+ */
+export function encodeAddNutritionId(isoDate: string): string {
+  if (!DATE.test(isoDate)) {
+    throw new Error(`encodeAddNutritionId: expected yyyy-mm-dd, got: ${isoDate}`);
+  }
+  return `${PREFIX}:add:nutrition:${isoDate}`;
+}
+
 /** Never throws — returns null for anything unparseable so callers can reply "this message is stale". */
 export function decodeCustomId(raw: string): DecodedCustomId | null {
   const parts = raw.split(':');
@@ -46,6 +58,11 @@ export function decodeCustomId(raw: string): DecodedCustomId | null {
   if (action === 'sel') {
     if (!SELECT_TRACKS.includes(track as SelectTrack) || !DATE.test(id)) return null;
     return { kind: 'select', track: track as SelectTrack, date: id };
+  }
+
+  if (action === 'add') {
+    if (track !== 'nutrition' || !DATE.test(id)) return null;
+    return { kind: 'addNutrition', date: id };
   }
 
   if (!BUTTON_ACTIONS.includes(action as ButtonAction)) return null;

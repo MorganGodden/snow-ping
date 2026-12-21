@@ -1,6 +1,6 @@
 #!/usr/bin/env tsx
 /**
- * Manual job trigger: `npm run job -- todo|tech|comics|curate|nutrition`.
+ * Manual job trigger: `npm run job -- todo|tech|comics|curate|nutrition|vulns`.
  * A short-lived process — logs in, runs one job, exits. Not safe to run
  * concurrently with the long-running daemon's cron firing the same job;
  * for routine manual re-triggers once deployed, prefer the `/ping run`
@@ -16,6 +16,7 @@ import { runTechJob } from '../src/jobs/tech.js';
 import { runComicsJob } from '../src/jobs/comics.js';
 import { runCurateJob } from '../src/jobs/curate.js';
 import { runNutritionJob } from '../src/jobs/nutrition.js';
+import { runVulnsJob } from '../src/jobs/vulns.js';
 import type { JobName } from '../src/domain/types.js';
 
 const JOBS: Record<JobName, typeof runTodoJob> = {
@@ -24,6 +25,7 @@ const JOBS: Record<JobName, typeof runTodoJob> = {
   comics: runComicsJob,
   curate: runCurateJob,
   nutrition: runNutritionJob,
+  vulns: runVulnsJob,
 };
 
 async function main(): Promise<void> {

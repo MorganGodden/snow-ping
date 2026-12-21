@@ -1,4 +1,6 @@
-export type JobName = 'todo' | 'tech' | 'comics' | 'curate' | 'nutrition';
+import type { ReadingSourceType, ReadingTrack } from './reading.js';
+
+export type JobName = 'todo' | 'tech' | 'comics' | 'curate' | 'nutrition' | 'vulns';
 
 export type ButtonAction = 'done' | 'defer' | 'skip';
 export type ButtonTrack = 'todo' | 'tech' | 'comic';
@@ -17,7 +19,18 @@ export interface DecodedSelectId {
   date: string;
 }
 
-export type DecodedCustomId = DecodedButtonId | DecodedSelectId;
+/**
+ * Nutrition's add button/modal, unlike todo's dateless add-task, must know which day's message
+ * they belong to — the add flow rebuilds the whole message from a per-day Notion query, so acting
+ * on the wrong day (e.g. "today" at the moment of a late-night click on a previous day's message)
+ * would silently overwrite that older message with the wrong day's content. See customId.ts.
+ */
+export interface DecodedAddNutritionId {
+  kind: 'addNutrition';
+  date: string;
+}
+
+export type DecodedCustomId = DecodedButtonId | DecodedSelectId | DecodedAddNutritionId;
 
 export interface TaskItem {
   pageId: string;
@@ -30,9 +43,9 @@ export interface TaskItem {
   firstPinged: string | null;
 }
 
-export type ReadingTrack = 'UI/UX' | 'Vue' | 'Nuxt' | 'TypeScript' | 'Architecture' | 'Testing' | 'Methodology' | 'Tooling';
 export type ReadingDifficulty = 'Intro' | 'Core' | 'Advanced';
-export type ReadingStatus = 'Backlog' | 'Active' | 'Done' | 'Skipped';
+/** Retired means no longer in play without being a rejection, unlike Skipped: curate learns from Skipped. */
+export type ReadingStatus = 'Backlog' | 'Active' | 'Done' | 'Skipped' | 'Retired';
 
 export interface ReadingItem {
   pageId: string;
@@ -46,7 +59,9 @@ export interface ReadingItem {
   estimatedMinutes: number;
   resourceUrl: string;
   extraResources: string[];
-  sourceType: 'docs' | 'blog' | 'paper' | 'video' | 'spec' | 'release-notes';
+  sourceType: ReadingSourceType;
+  /** Null on items from before the field existed, and ranks below any dated item. */
+  publishedDate: string | null;
   addedBy: 'seed' | 'claude-curation' | 'manual';
   summary: string | null;
   dateAdded: string;
